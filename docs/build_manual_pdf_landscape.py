@@ -1,0 +1,217 @@
+# -*- coding: utf-8 -*-
+import os
+import re
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import cm, mm
+from reportlab.lib import colors
+from reportlab.platypus import (
+    SimpleDocTemplate, Paragraph, Spacer, Image, Table, TableStyle,
+    PageBreak,
+)
+from reportlab.lib.enums import TA_LEFT, TA_CENTER, TA_JUSTIFY
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.lib.fonts import addMapping
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+SHOTS = os.path.join(BASE, "screenshots")
+OUT = os.path.join(BASE, "MANUEL_UTILISATION_PAYSAGE.pdf")
+
+FONT_DIR = "C:/Windows/Fonts"
+pdfmetrics.registerFont(TTFont("Arial", os.path.join(FONT_DIR, "arial.ttf")))
+pdfmetrics.registerFont(TTFont("Arial-Bold", os.path.join(FONT_DIR, "arialbd.ttf")))
+pdfmetrics.registerFont(TTFont("Arial-Italic", os.path.join(FONT_DIR, "ariali.ttf")))
+pdfmetrics.registerFont(TTFont("Arial-BoldItalic", os.path.join(FONT_DIR, "arialbi.ttf")))
+addMapping("Arial", 0, 0, "Arial")
+addMapping("Arial", 1, 0, "Arial-Bold")
+addMapping("Arial", 0, 1, "Arial-Italic")
+addMapping("Arial", 1, 1, "Arial-BoldItalic")
+
+PAGE = landscape(A4)
+
+SHOTS_BY_SECTION = {
+    1: [], 2: [], 3: ["01-dashboard.png"], 4: ["02-pos.png"],
+    5: ["03-sales.png", "04-invoices.png"], 6: ["05-products.png"],
+    7: ["06-stock.png"], 8: ["07-purchases.png", "08-suppliers.png"],
+    9: ["09-cash.png"], 10: ["10-reports.png"],
+    11: ["11-users.png", "12-settings.png"], 12: [], 13: [], 14: [],
+}
+
+doc = SimpleDocTemplate(
+    OUT, pagesize=PAGE,
+    leftMargin=1.5*cm, rightMargin=1.5*cm,
+    topMargin=1.5*cm, bottomMargin=1.5*cm,
+    title="Manuel d'utilisation - PHARMACIE BELLAMIE (ecran large)",
+    author="Daniel Kavale",
+)
+
+styles = getSampleStyleSheet()
+title_style = ParagraphStyle("Title", parent=styles["Title"], fontName="Arial", fontSize=20, leading=24,
+                            spaceAfter=6, textColor=colors.HexColor("#0f766e"), alignment=TA_CENTER)
+subtitle_style = ParagraphStyle("Subtitle", parent=styles["Normal"], fontName="Arial", fontSize=11, leading=14,
+                               spaceAfter=4, textColor=colors.HexColor("#555555"), alignment=TA_CENTER)
+h1_style = ParagraphStyle("H1", parent=styles["Heading1"], fontName="Arial", fontSize=15, leading=18,
+                          spaceBefore=12, spaceAfter=5, textColor=colors.HexColor("#0f766e"))
+h2_style = ParagraphStyle("H2", parent=styles["Heading2"], fontName="Arial", fontSize=12, leading=15,
+                          spaceBefore=8, spaceAfter=3, textColor=colors.HexColor("#1f2937"))
+body_style = ParagraphStyle("Body", parent=styles["Normal"], fontName="Arial", fontSize=10, leading=13,
+                            spaceAfter=5, alignment=TA_JUSTIFY)
+bullet_style = ParagraphStyle("Bullet", parent=body_style, fontName="Arial", leftIndent=12, bulletIndent=3,
+                              spaceAfter=2)
+small_style = ParagraphStyle("Small", parent=styles["Normal"], fontName="Arial", fontSize=9, leading=11,
+                             textColor=colors.HexColor("#6b7280"), alignment=TA_CENTER, spaceAfter=8)
+caption_style = ParagraphStyle("Caption", parent=styles["Normal"], fontName="Arial-Italic", fontSize=9, leading=11,
+                              textColor=colors.HexColor("#6b7280"), alignment=TA_CENTER,
+                              spaceAfter=10, spaceBefore=2)
+
+story = []
+
+story.append(Spacer(1, 2*cm))
+story.append(Paragraph("PHARMACIE BELLAMIE", title_style))
+story.append(Paragraph("Manuel d'utilisation (version ecran large)", ParagraphStyle("t2", parent=title_style, fontName="Arial", fontSize=14, textColor=colors.HexColor("#374151"))))
+story.append(Spacer(1, 0.4*cm))
+story.append(Paragraph("Gestion pharmaceutique - ventes, stocks, achats, caisse, rapports", subtitle_style))
+story.append(Spacer(1, 0.8*cm))
+story.append(Paragraph("Version 1.0.0", small_style))
+story.append(Paragraph("Developpe par Daniel Kavale", small_style))
+story.append(Paragraph("Telephone : +243 972 050 606 - E-mail : danielkavales@gmail.com", small_style))
+story.append(PageBreak())
+
+md_path = os.path.join(BASE, "MANUEL_UTILISATION.md")
+with open(md_path, encoding="utf-8") as f:
+    lines = f.read().splitlines()
+
+def inline(text):
+    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+    text = re.sub(r"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)", r"<i>\1</i>", text)
+    text = re.sub(r"`([^`]+)`", r"<font name='Courier' size='9'>\1</font>", text)
+    text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1", text)
+    return text
+
+def flush_paragraph(buf):
+    if not buf:
+        return
+    text = " ".join(b.strip() for b in buf).strip()
+    if text:
+        story.append(Paragraph(inline(text), body_style))
+    buf.clear()
+
+def render_table(rows):
+    data = [[Paragraph(inline(c.strip()), body_style) for c in r] for r in rows]
+    t = Table(data, repeatRows=1)
+    t.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f766e")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, -1), "Arial"),
+        ("FONTSIZE", (0, 0), (-1, -1), 9),
+        ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#d1d5db")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f3f4f6")]),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]))
+    story.append(t)
+    story.append(Spacer(1, 5))
+
+i = 0
+para_buf = []
+table_buf = []
+current_section = None
+
+while i < len(lines):
+    line = lines[i]
+    stripped = line.strip()
+
+    if stripped.startswith("|"):
+        table_buf.append(stripped)
+        i += 1
+        continue
+    else:
+        if table_buf:
+            rows = []
+            for r in table_buf:
+                cells = [c for c in r.strip().strip("|").split("|")]
+                if all(re.fullmatch(r"[-: ]+", c.strip()) for c in cells):
+                    continue
+                rows.append(cells)
+            if rows:
+                render_table(rows)
+            table_buf = []
+
+    if stripped == "":
+        flush_paragraph(para_buf)
+        i += 1
+        continue
+
+    m = re.match(r"^(#{1,2})\s+(.*)$", stripped)
+    if m:
+        flush_paragraph(para_buf)
+        level = len(m.group(1))
+        text = m.group(2).strip()
+        sm = re.match(r"^(\d+)\.\s", text)
+        if level == 1:
+            story.append(Paragraph(inline(text), h1_style))
+        else:
+            story.append(Paragraph(inline(text), h2_style))
+            if sm:
+                current_section = int(sm.group(1))
+                for shot in SHOTS_BY_SECTION.get(current_section, []):
+                    path = os.path.join(SHOTS, shot)
+                    if os.path.exists(path):
+                        story.append(Spacer(1, 3))
+                        from PIL import Image as PILImage
+                        with PILImage.open(path) as im:
+                            w, h = im.size
+                        usable_w = PAGE[0] - 3*cm
+                        max_h = 15*cm
+                        scale = min(usable_w / w, max_h / h)
+                        iw = w * scale
+                        ih = h * scale
+                        story.append(Image(path, width=iw, height=ih))
+                        story.append(Paragraph("Capture d'ecran : " + shot, caption_style))
+        i += 1
+        continue
+
+    if stripped.startswith("- "):
+        flush_paragraph(para_buf)
+        text = stripped[2:]
+        story.append(Paragraph("- " + inline(text), bullet_style))
+        i += 1
+        continue
+
+    nm = re.match(r"^(\d+)\.\s+(.*)$", stripped)
+    if nm:
+        flush_paragraph(para_buf)
+        text = nm.group(2)
+        story.append(Paragraph(nm.group(1) + ". " + inline(text), bullet_style))
+        i += 1
+        continue
+
+    para_buf.append(stripped)
+    i += 1
+
+if table_buf:
+    rows = []
+    for r in table_buf:
+        cells = [c for c in r.strip().strip("|").split("|")]
+        if all(re.fullmatch(r"[-: ]+", c.strip()) for c in cells):
+            continue
+        rows.append(cells)
+    if rows:
+        render_table(rows)
+
+flush_paragraph(para_buf)
+
+def add_page_number(canvas, doc):
+    canvas.saveState()
+    canvas.setFont("Arial", 8)
+    canvas.setFillColor(colors.HexColor("#6b7280"))
+    canvas.drawCentredString(PAGE[0]/2, 1*cm, "PHARMACIE BELLAMIE - Manuel d'utilisation (ecran large) v1.0.0 - Page %d" % doc.page)
+    canvas.restoreState()
+
+doc.build(story, onFirstPage=add_page_number, onLaterPages=add_page_number)
+print("PDF written to", OUT)
+print("Size:", os.path.getsize(OUT), "bytes")
