@@ -21,6 +21,8 @@ Application **web** complète de gestion d'officine : ventes au comptoir (POS) a
 | Comptable | `comptable` | `Compta@2026` |
 
 > La base est pré-remplie avec des données de démonstration (35 produits, 602 ventes sur 180 jours, 5 fournisseurs, 12 dépenses, une caisse ouverte pour le caissier). **Modifiez les mots de passe avant toute utilisation réelle.**
+>
+> Pour une installation réelle sans données de démonstration : lancez `npm run seed:clean` (ou définissez `PB_NO_DEMO=1` avant le premier démarrage). Le lanceur Windows (`PHARMACIE-BELLAMIE.bat`) démarre par défaut en mode vierge.
 
 ### Ligne de commande
 
@@ -30,6 +32,7 @@ npm run build        # vérifie les types et compile l'interface dans dist/
 npm start            # démarre le serveur sur http://127.0.0.1:3001 (sert l'interface compilée)
 npm run dev          # mode développement (API 3001 + Vite 5173 avec proxy /api)
 npm run seed         # RÉINITIALISE la base et les factures avec les données de démonstration
+npm run seed:clean   # RÉINITIALISE la base en mode VIERGE (rôles + compte admin uniquement, sans démo)
 npm test             # 17 tests d'intégration API (base temporaire isolée)
 npm run typecheck    # vérifie les types frontend et serveur
 ```

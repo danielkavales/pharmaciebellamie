@@ -5,15 +5,24 @@ import { seedIfEmpty } from './db/seed';
 import { maybeAutoBackup } from './services/backups';
 import { ensureSettings } from './services/settings';
 
-// Initialisation de la base : schéma, paramètres, rôles et données de démonstration
+// Données de démonstration : activées par défaut en développement/test, désactivées en production
+// (sauf si PB_DEMO=1 / PB_NO_DEMO=0 est défini explicitement).
+const demoMode =
+  process.env.PB_NO_DEMO === '1' || process.env.PB_NO_DEMO === 'true'
+    ? false
+    : process.env.PB_DEMO === '1' || process.env.PB_DEMO === 'true'
+      ? true
+      : process.env.NODE_ENV !== 'production';
+
+// Initialisation de la base : schéma, paramètres, rôles et (éventuellement) données de démonstration
 getDb();
 ensureSettings();
-const seededNow = seedIfEmpty();
+const seededNow = seedIfEmpty(demoMode);
 
 const app = createApp();
 const server = app.listen(PORT, '127.0.0.1', () => {
   console.log(`\n  PHARMACIE BELLAMIE — serveur prêt sur http://127.0.0.1:${PORT}`);
-  console.log(`  Base de données : data/pharmacie.db${seededNow ? ' (initialisée avec les données de démonstration)' : ''}`);
+  console.log(`  Base de données : data/pharmacie.db${seededNow ? (demoMode ? ' (initialisée avec les données de démonstration)' : ' (initialisée en mode vierge)') : ''}`);
   console.log('  Compte administrateur par défaut : admin / Admin@2026 (à modifier après la première connexion)\n');
 });
 

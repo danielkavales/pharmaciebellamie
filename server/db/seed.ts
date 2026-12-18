@@ -116,7 +116,7 @@ const CUSTOMERS = [
   ['Esther Mbuyi', '+243 89 890 1234'], ['Fiston Kalala', '+243 97 901 2345'],
 ];
 
-export function seedIfEmpty(): boolean {
+export function seedIfEmpty(demo = true): boolean {
   const db = getDb();
   ensureSettings();
   seedRolesAndPermissions();
@@ -130,19 +130,29 @@ export function seedIfEmpty(): boolean {
 
   // ------------------------- Utilisateurs -----------------------------
   const roleId = (code: string) => (db.prepare('SELECT id FROM roles WHERE code = ?').get(code) as { id: number }).id;
-  const userDefs = [
-    { username: 'admin', name: 'Administrateur Système', role: 'admin', pwd: 'Admin@2026', email: 'admin@pharmaciebellamie.cd', phone: '+243 970 000 001' },
-    { username: 'gerant', name: 'Josué Kabasele', role: 'manager', pwd: 'Gerant@2026', email: 'gerant@pharmaciebellamie.cd', phone: '+243 970 000 002' },
-    { username: 'caissier', name: 'Sarah Ilunga', role: 'cashier', pwd: 'Caisse@2026', email: 'caisse@pharmaciebellamie.cd', phone: '+243 970 000 003' },
-    { username: 'stock', name: 'Patrick Mwamba', role: 'stock_manager', pwd: 'Stock@2026', email: 'stock@pharmaciebellamie.cd', phone: '+243 970 000 004' },
-    { username: 'comptable', name: 'Béatrice Nzuzi', role: 'accountant', pwd: 'Compta@2026', email: 'compta@pharmaciebellamie.cd', phone: '+243 970 000 005' },
-  ];
+  const userDefs = demo
+    ? [
+        { username: 'admin', name: 'Administrateur Système', role: 'admin', pwd: 'Admin@2026', email: 'admin@pharmaciebellamie.cd', phone: '+243 970 000 001' },
+        { username: 'gerant', name: 'Josué Kabasele', role: 'manager', pwd: 'Gerant@2026', email: 'gerant@pharmaciebellamie.cd', phone: '+243 970 000 002' },
+        { username: 'caissier', name: 'Sarah Ilunga', role: 'cashier', pwd: 'Caisse@2026', email: 'caisse@pharmaciebellamie.cd', phone: '+243 970 000 003' },
+        { username: 'stock', name: 'Patrick Mwamba', role: 'stock_manager', pwd: 'Stock@2026', email: 'stock@pharmaciebellamie.cd', phone: '+243 970 000 004' },
+        { username: 'comptable', name: 'Béatrice Nzuzi', role: 'accountant', pwd: 'Compta@2026', email: 'compta@pharmaciebellamie.cd', phone: '+243 970 000 005' },
+      ]
+    : [{ username: 'admin', name: 'Administrateur Système', role: 'admin', pwd: 'Admin@2026', email: 'admin@pharmaciebellamie.cd', phone: '+243 970 000 001' }];
   const insUser = db.prepare(
     'INSERT INTO users (username, full_name, email, phone, password_hash, role_id, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)',
   );
   const userIds: Record<string, number> = {};
   for (const u of userDefs) userIds[u.role] = Number(insUser.run(u.username, u.name, u.email, u.phone, hashPassword(u.pwd), roleId(u.role), now, now).lastInsertRowid);
   const adminId = userIds.admin;
+
+  if (!demo) {
+    db.prepare('INSERT INTO activity_logs (user_id, username, action, module, details, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+      adminId, 'admin', 'Initialisation de l’application', 'Administration', 'Base de données initialisée en mode vierge (sans données de démonstration).', now,
+    );
+    syncSystemAlerts();
+    return true;
+  }
 
   // ------------------------- Catégories & fournisseurs ----------------
   const catIds: Record<string, number> = {};
@@ -431,8 +441,8 @@ export function seedIfEmpty(): boolean {
   return true;
 }
 
-/** Réinitialise complètement la base et recharge les données de démonstration. */
-export function wipeAndSeed(): boolean {
+/** Réinitialise complètement la base. Par défaut recharge les données de démonstration ; passer false pour un mode vierge. */
+export function wipeAndSeed(demo = true): boolean {
   closeDb();
   const p = paths();
   for (const f of [p.db, `${p.db}-wal`, `${p.db}-shm`]) {
@@ -442,5 +452,5 @@ export function wipeAndSeed(): boolean {
     for (const f of fs.readdirSync(p.invoices)) fs.rmSync(`${p.invoices}/${f}`, { force: true });
   }
   reopenDb();
-  return seedIfEmpty();
+  return seedIfEmpty(demo);
 }

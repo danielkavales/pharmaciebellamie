@@ -3,6 +3,9 @@ chcp 65001 >nul
 title PHARMACIE BELLAMIE - Gestion pharmaceutique
 cd /d "%~dp0."
 
+rem Installation reelle : base vierge (pas de donnees de demonstration)
+set "PB_NO_DEMO=1"
+
 rem Utiliser le moteur Node embarque s'il est present, sinon le Node du systeme
 if exist "%~dp0runtime\node.exe" (
   set "NODE_EXE=%~dp0runtime\node.exe"
