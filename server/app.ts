@@ -59,7 +59,12 @@ export function createApp() {
     app.use(express.static(dist));
     app.use((req, res, next) => {
       if (req.method === 'GET' && !req.path.startsWith('/api')) {
-        res.sendFile(path.join(dist, 'index.html'));
+        try {
+          const html = fs.readFileSync(path.join(dist, 'index.html'));
+          res.type('html').send(html);
+        } catch (e) {
+          next(e);
+        }
         return;
       }
       next();
