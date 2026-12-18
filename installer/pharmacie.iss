@@ -2,6 +2,7 @@
 #define MyAppVersion "1.0.0"
 #define MyAppPublisher "Pharmacie Bellamie"
 #define MyAppExeName "PHARMACIE-BELLAMIE.bat"
+#define MyAppDemoExeName "PHARMACIE-BELLAMIE-DEMO.bat"
 #define StageDir "C:\\tmp\\pharmacie-stage"
 
 [Setup]
@@ -30,7 +31,9 @@ Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs c
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
+Name: "{autoprograms}\{#MyAppName} (Formation)"; Filename: "{app}\{#MyAppDemoExeName}"; WorkingDir: "{app}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName} (Formation)"; Filename: "{app}\{#MyAppDemoExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Lancer Pharmacie Bellamie"; Flags: nowait postinstall skipifsilent shellexec

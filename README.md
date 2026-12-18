@@ -9,7 +9,12 @@ Application **web** complète de gestion d'officine : ventes au comptoir (POS) a
 
 ## Démarrage rapide (Windows)
 
-1. Double-cliquez sur **`PHARMACIE-BELLAMIE.bat`** (installe les dépendances et compile si nécessaire, démarre le serveur et ouvre le navigateur sur <http://127.0.0.1:3001>).
+Deux lanceurs sont fournis :
+
+- **`PHARMACIE-BELLAMIE.bat`** — **mode production** : base vierge (sans données de démonstration), stockée dans `data/`. À utiliser pour l'exploitation réelle.
+- **`PHARMACIE-BELLAMIE-DEMO.bat`** — **mode formation** : base pré-remplie avec des données de démonstration, stockée dans un dossier isolé `data-demo/` (n'affecte jamais la base de production). À utiliser pour la formation des utilisateurs.
+
+1. Double-cliquez sur le lanceur correspondant à votre usage (installe les dépendances et compile si nécessaire, démarre le serveur et ouvre le navigateur sur <http://127.0.0.1:3001>).
 2. Connectez-vous avec un compte de démonstration :
 
 | Rôle | Identifiant | Mot de passe |
@@ -20,9 +25,11 @@ Application **web** complète de gestion d'officine : ventes au comptoir (POS) a
 | Gestionnaire de stock | `stock` | `Stock@2026` |
 | Comptable | `comptable` | `Compta@2026` |
 
-> La base est pré-remplie avec des données de démonstration (35 produits, 602 ventes sur 180 jours, 5 fournisseurs, 12 dépenses, une caisse ouverte pour le caissier). **Modifiez les mots de passe avant toute utilisation réelle.**
+> Le lanceur de production démarre en mode vierge (compte `admin` uniquement). Le lanceur de formation démarre en mode démonstration (comptes `admin`, `gerant`, `caissier`, `stock`, `comptable` et données de démonstration).
 >
-> Pour une installation réelle sans données de démonstration : lancez `npm run seed:clean` (ou définissez `PB_NO_DEMO=1` avant le premier démarrage). Le lanceur Windows (`PHARMACIE-BELLAMIE.bat`) démarre par défaut en mode vierge.
+> **Modifiez les mots de passe avant toute utilisation réelle.**
+>
+> Pour réinitialiser la base de formation : lancez `npm run seed` (démo) ou `npm run seed:clean` (vierge). Les deux bases (production `data/` et formation `data-demo/`) sont indépendantes.
 
 ### Ligne de commande
 
@@ -60,7 +67,8 @@ docs/MANUEL_UTILISATION.md      guide utilisateur par rôle
 docs/DOCUMENTATION_TECHNIQUE.md architecture, modèle de données, API, sécurité
 data/              base SQLite pharmacie.db, factures/ (PDF archivés), backups/
 dist/              interface compilée servie par Express
-PHARMACIE-BELLAMIE.bat   lanceur Windows
+PHARMACIE-BELLAMIE.bat         lanceur Windows — mode production (base vierge)
+PHARMACIE-BELLAMIE-DEMO.bat    lanceur Windows — mode formation (base de démonstration)
 ```
 
 ## Documentation
