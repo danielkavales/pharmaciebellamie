@@ -108,3 +108,16 @@ Choisissez un rapport, une période (Aujourd'hui, 7 jours, 30 jours, Ce mois, Mo
 | Caisse : boutons désactivés | La caisse est clôturée ou vous n'avez pas la permission « Gérer la caisse » |
 | Mot de passe oublié | Un administrateur réinitialise le mot de passe depuis « Utilisateurs » |
 | Réinitialiser la démonstration | `npm run seed` (efface la base et les factures, puis recrée les données de démonstration) |
+
+## 14. Contact et support
+
+Pour toute question, assistance technique ou demande d'évolution, contactez le développeur :
+
+**Daniel Kavale**
+- Téléphone : +243 972 050 606
+- E-mail : danielkavales@gmail.com
+
+---
+
+*PHARMACIE BELLAMIE — Manuel d'utilisation v1.0.0*
+*Développé par Daniel Kavale — danielkavales@gmail.com — +243 972 050 606*

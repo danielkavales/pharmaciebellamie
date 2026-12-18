@@ -70,6 +70,12 @@ PHARMACIE-BELLAMIE.bat   lanceur Windows
 
 ## Remarques
 
-- Le projet initialement envisagé en JavaFX a été réalisé en **application web** à la demande : accès par navigateur, aucun JAR ni installateur `.exe` (le lanceur `.bat` sert d'alternative).
+- Le projet initialement envisagé en JavaFX a été réalisé en **application web** à la demande : accès par navigateur, aucun JAR. Un installateur Windows autonome (`Pharmacie-Bellamie-Setup.exe`, Node.js embarqué) est également fourni, avec le lanceur `PHARMACIE-BELLAMIE.bat`.
 - Sauvegardes : `data/backups/` (créées automatiquement au démarrage puis toutes les heures selon la fréquence configurée, et manuellement depuis l'application).
 - Les montants sont des entiers de CDF ; aucune virgule flottante n'est utilisée pour les calculs monétaires.
+
+## Auteur
+
+**Daniel Kavale** — développeur de PHARMACIE BELLAMIE
+- Téléphone : +243 972 050 606
+- E-mail : danielkavales@gmail.com
