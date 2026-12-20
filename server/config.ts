@@ -6,14 +6,22 @@ import { fileURLToPath } from 'node:url';
 export const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** Dossier de données (base, factures, sauvegardes). Surchargeable pour les tests. */
-export function dataDir(): string {
-  return process.env.PB_DATA_DIR
+export function dataDir(tenantSlug?: string): string {
+  const base = process.env.PB_DATA_DIR
     ? path.resolve(process.env.PB_DATA_DIR)
     : path.join(PROJECT_ROOT, 'data');
+  if (!tenantSlug) return base;
+  const safe = String(tenantSlug).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
+  if (!safe) return base;
+  return path.join(base, 'tenants', safe);
 }
 
-export function paths() {
-  const root = dataDir();
+export function sanitizeTenantSlug(slug: string): string {
+  return String(slug).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
+}
+
+export function paths(tenantSlug?: string) {
+  const root = dataDir(tenantSlug);
   return {
     root,
     db: path.join(root, 'pharmacie.db'),
@@ -22,8 +30,8 @@ export function paths() {
   };
 }
 
-export function ensureDataDirs() {
-  const p = paths();
+export function ensureDataDirs(tenantSlug?: string) {
+  const p = paths(tenantSlug);
   for (const dir of [p.root, p.invoices, p.backups]) {
     fs.mkdirSync(dir, { recursive: true });
   }

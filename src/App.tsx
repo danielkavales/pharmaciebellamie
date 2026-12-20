@@ -3,6 +3,7 @@ import { ShieldAlert } from 'lucide-react';
 import { AuthProvider, Loader, LogoMark, ThemeProvider, ToastProvider, useAuth } from './lib';
 import Layout from './Layout';
 import Login from './pages/Login';
+import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import POS from './pages/POS';
 import Sales, { InvoicesPage } from './pages/Sales';
@@ -75,6 +76,7 @@ export default function App() {
           <BrowserRouter>
             <Routes>
               <Route path="/login" element={<LoginGate />} />
+              <Route path="/register" element={<Register />} />
               <Route element={<Protected />}>
                 <Route index element={<HomeGate />} />
                 <Route path="pos" element={<Guard perms={['pos.use']}><POS /></Guard>} />

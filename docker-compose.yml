@@ -1,0 +1,24 @@
+services:
+  pharmacie-bellamie:
+    build: .
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      - HOST=0.0.0.0
+      - PORT=3001
+      - PB_NO_DEMO=1
+      # Passer à 0 uniquement pour un test en HTTP simple sur une adresse IP (pas en production)
+      # - PB_COOKIE_SECURE=0
+    volumes:
+      - pharmacie-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+volumes:
+  pharmacie-data:

@@ -3,6 +3,7 @@ import cookieParser from 'cookie-parser';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PROJECT_ROOT } from './config';
+import { runWithTenant } from './db/db';
 import { ApiError } from './utils/errors';
 import { requireAuth, requirePermission } from './middleware/auth';
 import authRouter from './routes/auth';
@@ -17,12 +18,19 @@ import reportsRouter from './routes/reports';
 import financeRouter from './routes/finance';
 import usersRouter, { auditRouter } from './routes/users';
 import { backupsRouter, notificationsRouter, searchRouter, settingsRouter } from './routes/system';
+import tenantsRouter from './routes/tenants';
 
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '6mb' }));
   app.use(cookieParser());
+  app.set('trust proxy', 1);
+  // Contexte pharmacie (multi-tenant) a partir du cookie de session
+  app.use((req, _res, next) => {
+    const slug = req.cookies?.pb_tenant;
+    runWithTenant(slug ? String(slug) : undefined, () => next());
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', app: 'PHARMACIE BELLAMIE', time: new Date().toISOString() });
@@ -30,6 +38,8 @@ export function createApp() {
 
   // Authentification (public)
   app.use('/api/auth', authRouter);
+  // Pharmacies (multi-tenant, public pour l'inscription)
+  app.use('/api/tenants', tenantsRouter);
 
   // Routes protégées
   app.use('/api/dashboard', requireAuth, dashboardRouter);

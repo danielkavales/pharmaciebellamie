@@ -1,0 +1,13 @@
+node_modules
+.git
+data
+data-demo
+dist
+*.exe
+docs/screenshots
+docs/*.pdf
+C:/tmp
+.env
+*.db
+*.db-wal
+*.db-shm

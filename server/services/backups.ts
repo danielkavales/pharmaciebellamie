@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { paths } from '../config';
+import { currentTenantSlug } from '../db/db';
 import { getDb, restoreDbFromFile } from '../db/db';
 import { ApiError, badRequest, notFound } from '../utils/errors';
 import { nowLocal } from '../utils/time';
@@ -25,7 +26,7 @@ function sha256File(file: string): string {
 }
 
 export function backupFilePath(filename: string): string {
-  return path.join(paths().backups, path.basename(filename));
+  return path.join(paths(currentTenantSlug()).backups, path.basename(filename));
 }
 
 /** Vérifie l'intégrité structurelle d'un fichier SQLite (sans le modifier). */
@@ -64,7 +65,7 @@ export function listBackups() {
 /** Crée une sauvegarde cohérente de la base (API backup de SQLite), avec empreinte SHA-256. */
 export async function createBackup(type: 'manual' | 'auto', userId: number | null, note?: string | null) {
   const db = getDb();
-  fs.mkdirSync(paths().backups, { recursive: true });
+  fs.mkdirSync(paths(currentTenantSlug()).backups, { recursive: true });
   const stamp = nowLocal().replace(/[-: ]/g, '').replace(/^(\d{8})(\d{6})$/, '$1-$2');
   let filename = `bellamie-${stamp}-${type}.db`;
   let n = 1;
@@ -171,7 +172,7 @@ export function getIntegrityStatus() {
   const db = getDb();
   const integrity = (db.pragma('integrity_check') as { integrity_check: string }[]).map((r) => r.integrity_check);
   const fk = db.pragma('foreign_key_check') as unknown[];
-  const file = paths().db;
+  const file = paths(currentTenantSlug()).db;
   const counts: Record<string, number> = {};
   for (const table of ['users', 'products', 'product_batches', 'sales', 'purchases', 'suppliers', 'stock_movements', 'activity_logs', 'backups']) {
     counts[table] = (db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).get() as { c: number }).c;

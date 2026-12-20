@@ -20,8 +20,9 @@ ensureSettings();
 const seededNow = seedIfEmpty(demoMode);
 
 const app = createApp();
-const server = app.listen(PORT, '127.0.0.1', () => {
-  console.log(`\n  PHARMACIE BELLAMIE — serveur prêt sur http://127.0.0.1:${PORT}`);
+const HOST = process.env.HOST || '127.0.0.1';
+const server = app.listen(PORT, HOST, () => {
+  console.log(`\n  PHARMACIE BELLAMIE — serveur prêt sur http://${HOST}:${PORT}`);
   console.log(`  Base de données : data/pharmacie.db${seededNow ? (demoMode ? ' (initialisée avec les données de démonstration)' : ' (initialisée en mode vierge)') : ''}`);
   console.log('  Compte administrateur par défaut : admin / Admin@2026 (à modifier après la première connexion)\n');
 });

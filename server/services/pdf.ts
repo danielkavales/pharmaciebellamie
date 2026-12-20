@@ -2,6 +2,7 @@ import PDFDocument from 'pdfkit';
 import fs from 'node:fs';
 import path from 'node:path';
 import { paths, PAYMENT_LABELS } from '../config';
+import { currentTenantSlug } from '../db/db';
 import { getSettings } from './settings';
 import type { getSaleDetail } from './sales';
 
@@ -321,7 +322,7 @@ export async function archiveInvoicePdf(saleId: number): Promise<string> {
   const { getSaleDetail } = await import('./sales');
   const sale: SaleDetail = getSaleDetail(saleId);
   const buffer = await generateInvoiceA4Buffer(sale);
-  const dir = paths().invoices;
+  const dir = paths(currentTenantSlug()).invoices;
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${sale.invoice_number}.pdf`);
   fs.writeFileSync(file, buffer);
@@ -330,7 +331,7 @@ export async function archiveInvoicePdf(saleId: number): Promise<string> {
 
 export function invoiceArchivePath(invoiceNumber: string): string {
   const safe = invoiceNumber.replace(/[^A-Za-z0-9_-]/g, '_');
-  return path.join(paths().invoices, `${safe}.pdf`);
+  return path.join(paths(currentTenantSlug()).invoices, `${safe}.pdf`);
 }
 
 export async function getInvoicePdf(saleId: number, format: 'a4' | 'thermal'): Promise<{ buffer: Buffer; filename: string }> {

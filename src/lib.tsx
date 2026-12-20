@@ -138,7 +138,7 @@ export interface AuthUser {
 }
 interface AuthCtx {
   user: AuthUser | null; loading: boolean;
-  login: (username: string, password: string) => Promise<void>;
+  login: (username: string, password: string, tenant?: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
   can: (perm: string) => boolean;
@@ -161,8 +161,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener('pb:unauthorized', onUnauthorized);
     return () => window.removeEventListener('pb:unauthorized', onUnauthorized);
   }, [refresh]);
-  const login = useCallback(async (username: string, password: string) => {
-    const res = await api.post('/auth/login', { username, password });
+  const login = useCallback(async (username: string, password: string, tenant?: string) => {
+    const res = await api.post('/auth/login', { username, password, tenant });
     setUser(res.user);
   }, []);
   const logout = useCallback(async () => {

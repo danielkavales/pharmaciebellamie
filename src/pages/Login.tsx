@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, BarChart3, Eye, EyeOff, Lock, PackageCheck, ShieldCheck, User } from 'lucide-react';
 import { errMsg, LogoMark, Spinner, useAuth, useToast } from '../lib';
 
@@ -14,7 +14,9 @@ const DEMO = [
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const toast = useToast();
+  const [tenant, setTenant] = useState(searchParams.get('tenant') ?? '');
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('Admin@2026');
   const [show, setShow] = useState(false);
@@ -27,7 +29,7 @@ export default function Login() {
     if (!u.trim() || !p) { setError('Saisissez votre nom d’utilisateur et votre mot de passe.'); return; }
     setBusy(true);
     try {
-      await login(u.trim(), p);
+      await login(u.trim(), p, tenant.trim() || undefined);
       navigate('/', { replace: true });
     } catch (err) {
       setError(errMsg(err));
@@ -93,6 +95,11 @@ export default function Login() {
 
             <form onSubmit={submit} className="space-y-4">
               <div>
+                <label className="label">Code pharmacie</label>
+                <input className="input" value={tenant} onChange={(e) => setTenant(e.target.value)} placeholder="ex. bellamie (laisser vide par defaut)" autoComplete="organization" />
+                <div className="muted text-[11px] mt-1">Identifiant de votre pharmacie. Laissez vide pour la pharmacie par defaut.</div>
+              </div>
+              <div>
                 <label className="label">Nom d’utilisateur</label>
                 <div className="relative">
                   <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 muted" />
@@ -125,6 +132,7 @@ export default function Login() {
               ))}
             </div>
             <p className="muted text-[11px] mt-3 leading-snug">Comptes créés pour la démonstration. Modifiez les mots de passe après la première connexion.</p>
+            <p className="muted text-[11px] mt-2 text-center">Nouvelle pharmacie ? <a href="/register" className="font-bold" style={{ color: 'var(--brand)' }}>Creer un compte pharmacie</a></p>
           </div>
           <p className="muted text-[11px] text-center mt-5">Fuseau horaire : Africa/Kinshasa · Devise : Franc congolais (CDF) · Dates : JJ/MM/AAAA</p>
         </div>

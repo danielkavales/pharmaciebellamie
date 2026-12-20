@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { getDb } from '../db/db';
+import { getDb, enterTenantContext } from '../db/db';
+import { sanitizeTenantSlug } from '../config';
 import { clientIp, requireAuth } from '../middleware/auth';
 import {
   SESSION_COOKIE,
@@ -23,11 +24,20 @@ const attempts = new Map<string, { count: number; first: number }>();
 const MAX_ATTEMPTS = 8;
 const WINDOW_MS = 15 * 60 * 1000;
 
+function secureCookies(): boolean {
+  if (process.env.PB_COOKIE_SECURE === '0' || process.env.PB_COOKIE_SECURE === 'false') return false;
+  if (process.env.PB_COOKIE_SECURE === '1' || process.env.PB_COOKIE_SECURE === 'true') return true;
+  return process.env.NODE_ENV === 'production';
+}
+
 function getCookieOptions() {
-  return { httpOnly: true, sameSite: 'lax' as const, path: '/', maxAge: SESSION_TTL_HOURS * 3600 * 1000 };
+  return { httpOnly: true, sameSite: 'lax' as const, path: '/', maxAge: SESSION_TTL_HOURS * 3600 * 1000, secure: secureCookies() };
 }
 
 router.post('/login', (req, res) => {
+  const tenantRaw = String(req.body?.tenant ?? req.body?.pharmacy ?? '').trim();
+  const tenantSlug = tenantRaw ? sanitizeTenantSlug(tenantRaw) : undefined;
+  enterTenantContext(tenantSlug);
   const db = getDb();
   const { username, password } = req.body ?? {};
   const ip = clientIp(req);
@@ -95,6 +105,7 @@ router.post('/login', (req, res) => {
   recordLogin(true, user!.id);
   logActivity({ userId: user!.id, username: user!.username, action: 'Connexion réussie', module: 'Authentification', ip });
   res.cookie(SESSION_COOKIE, session.token, getCookieOptions());
+  if (tenantSlug) res.cookie('pb_tenant', tenantSlug, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: SESSION_TTL_HOURS * 3600 * 1000, secure: secureCookies() });
   res.json({
     user: {
       id: user!.id,
@@ -114,6 +125,7 @@ router.post('/logout', requireAuth, (req, res) => {
   logFromRequest(req, 'Déconnexion', 'Authentification');
   destroySession(req);
   res.clearCookie(SESSION_COOKIE, { path: '/' });
+  res.clearCookie('pb_tenant', { path: '/' });
   res.json({ ok: true });
 });
 

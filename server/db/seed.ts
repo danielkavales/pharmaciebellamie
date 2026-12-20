@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { paths } from '../config';
+import { currentTenantSlug } from '../db/db';
 import { closeDb, getDb, reopenDb } from './db';
 import { PERMISSIONS, ROLES } from '../security/permissions';
 import { hashPassword, type SessionUser } from '../security/auth';
@@ -444,7 +445,7 @@ export function seedIfEmpty(demo = true): boolean {
 /** Réinitialise complètement la base. Par défaut recharge les données de démonstration ; passer false pour un mode vierge. */
 export function wipeAndSeed(demo = true): boolean {
   closeDb();
-  const p = paths();
+  const p = paths(currentTenantSlug());
   for (const f of [p.db, `${p.db}-wal`, `${p.db}-shm`]) {
     if (fs.existsSync(f)) fs.rmSync(f, { force: true });
   }

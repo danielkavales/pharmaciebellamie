@@ -82,6 +82,25 @@ PHARMACIE-BELLAMIE-DEMO.bat    lanceur Windows — mode formation (base de démo
 - Sauvegardes : `data/backups/` (créées automatiquement au démarrage puis toutes les heures selon la fréquence configurée, et manuellement depuis l'application).
 - Les montants sont des entiers de CDF ; aucune virgule flottante n'est utilisée pour les calculs monétaires.
 
+## Hébergement en ligne et multi-pharmacies
+
+L'application peut être hébergée en ligne pour plusieurs pharmacies distinctes.
+Chaque pharmacie dispose de son propre code et de son propre espace de données (base SQLite isolée).
+
+- Créer une pharmacie : page `/register` ou `POST /api/tenants/register`.
+- Connexion : saisir le code pharmacie (champ « Code pharmacie ») avec le nom d'utilisateur et le mot de passe.
+- Guide complet (serveur, domaine, HTTPS, sauvegardes, mise à jour) : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
+
+Déploiement en ligne avec HTTPS automatique (Caddy) :
+
+```bash
+cp .env.example .env    # définir DOMAIN=...
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Les données sont stockées dans le volume Docker `pharmacie-data` (`/app/data/tenants/{code}/`).
+Pour un test local sans HTTPS : `docker compose up -d --build` puis `http://localhost:3001`.
+
 ## Auteur
 
 **Daniel Kavale** — développeur de PHARMACIE BELLAMIE
