@@ -218,18 +218,18 @@ const MoneyContext = createContext<{ currency: CurrencyCode; rate: number; refre
 export const useMoney = () => useContext(MoneyContext);
 
 // ============================ THÈME ==================================
-export type ThemeName = 'light' | 'dark' | 'blue';
+export type ThemeName = 'light' | 'dark';
 const ThemeContext = createContext<{ theme: ThemeName; dark: boolean; setTheme: (t: ThemeName) => void; toggle: () => void }>({ theme: 'light', dark: false, setTheme: () => {}, toggle: () => {} });
 export const useTheme = () => useContext(ThemeContext);
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<ThemeName>(() => {
     const saved = localStorage.getItem('pb-theme');
-    return saved === 'dark' || saved === 'blue' ? saved : 'light';
+    return saved === 'dark' ? 'dark' : 'light';
   });
   useEffect(() => {
     const el = document.documentElement;
     el.classList.toggle('dark', theme === 'dark');
-    el.classList.toggle('blue', theme === 'blue');
+    el.classList.remove('blue');
     localStorage.setItem('pb-theme', theme);
   }, [theme]);
   const toggle = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), []);

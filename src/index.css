@@ -69,44 +69,6 @@
   --ring: rgba(43, 182, 166, 0.3);
 }
 
-/* Thème bleu clair */
-:root.blue {
-  color-scheme: light;
-  --bg: #edf5fe;
-  --surface: #ffffff;
-  --surface-2: #f4f9ff;
-  --surface-3: #e3eefb;
-  --border: #d5e4f6;
-  --border-strong: #b1ccec;
-  --text: #0e2238;
-  --text-2: #36516e;
-  --muted: #64809e;
-  --brand: #2563eb;
-  --brand-hover: #1d4ed8;
-  --brand-soft: #e0edff;
-  --brand-ink: #12408f;
-  --sidebar: #0b2545;
-  --sidebar-2: #133a66;
-  --sidebar-text: #d8e8fa;
-  --sidebar-muted: #8fb2d9;
-  --amber: #b45309;
-  --amber-soft: #fef3c7;
-  --red: #dc2626;
-  --red-soft: #fee2e2;
-  --green: #047857;
-  --green-soft: #d1fae5;
-  --blue: #1d4ed8;
-  --blue-soft: #dbeafe;
-  --violet: #6d28d9;
-  --violet-soft: #ede9fe;
-  --shadow: 0 1px 2px rgba(15, 50, 100, 0.05), 0 10px 26px -16px rgba(15, 50, 100, 0.2);
-  --ring: rgba(37, 99, 235, 0.22);
-}
-:root.blue .sidebar-link.active {
-  background: linear-gradient(90deg, rgba(96, 165, 250, 0.32), rgba(96, 165, 250, 0.08));
-  box-shadow: inset 2px 0 0 #93c5fd;
-}
-
 * { box-sizing: border-box; }
 html, body, #root { min-height: 100%; }
 body {

@@ -50,7 +50,6 @@ const NAV: { group: string; items: { to: string; label: string; icon: any; perms
 const THEMES: { key: ThemeName; label: string; swatch: string }[] = [
   { key: 'light', label: 'Clair', swatch: '#0e8276' },
   { key: 'dark', label: 'Sombre', swatch: '#16302a' },
-  { key: 'blue', label: 'Bleu clair', swatch: '#2563eb' },
 ];
 
 const TONE: Record<string, Tone> = { danger: 'red', warning: 'amber', success: 'green', info: 'blue' };
@@ -269,7 +268,7 @@ export default function Layout() {
                   <div className="fixed inset-0 z-30" onClick={() => setPrefsOpen(false)} />
                   <div className="absolute right-0 top-[calc(100%+8px)] z-40 card w-[250px] p-3">
                     <div className="text-[10.5px] font-extrabold uppercase tracking-wider muted mb-2">{tr('Thème')}</div>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-2 gap-1.5">
                       {THEMES.map((t) => (
                         <button key={t.key} onClick={() => { setTheme(t.key); setPrefsOpen(false); }} className="flex flex-col items-center gap-1.5 rounded-xl px-2 py-2.5 text-[11px] font-bold border transition cursor-pointer"
                           style={{ borderColor: theme === t.key ? 'var(--brand)' : 'var(--border)', background: theme === t.key ? 'var(--brand-soft)' : 'var(--surface)', color: theme === t.key ? 'var(--brand-ink)' : 'var(--text-2)' }}>

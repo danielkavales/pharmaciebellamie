@@ -120,7 +120,6 @@ export const EN: Record<string, string> = {
   'Lot': 'Batch',
   'Clair': 'Light',
   'Sombre': 'Dark',
-  'Bleu clair': 'Light blue',
   'Thème': 'Theme',
   'Français': 'French',
   'Anglais': 'English',
