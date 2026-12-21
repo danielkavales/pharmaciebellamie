@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { paths, PAYMENT_LABELS } from '../config';
 import { currentTenantSlug } from '../db/db';
-import { getSettings } from './settings';
+import { getSetting, getSettingNumber, getSettings } from './settings';
 import type { getSaleDetail } from './sales';
 
 // La forme complète est garantie par getSaleDetail ; le type souple simplifie l'accès aux colonnes.
@@ -32,6 +32,11 @@ export function pdfSafe(input: unknown): string {
 
 export function fmtMoney(n: number): string {
   const v = Math.round(Number(n) || 0);
+  if (getSetting('currency', 'CDF') === 'USD') {
+    const rate = getSettingNumber('exchange_rate_usd', 2800) || 2800;
+    const usd = v / rate;
+    return `${usd.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/[\u202F\u00A0]/g, ' ')} USD`;
+  }
   return `${v.toLocaleString('fr-FR').replace(/[\u202F\u00A0]/g, ' ')} CDF`;
 }
 
@@ -296,8 +301,8 @@ export async function generateInvoiceThermalBuffer(sale: SaleDetail): Promise<Bu
     doc.fillColor(INK).font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(bold ? 9.5 : 7.8).text(pdfSafe(value), margin, y, { width: w, align: 'right' });
     y += bold ? 15 : 12;
   };
-  row('Sous-total', fmtNum(sale.subtotal));
-  if (sale.discount_amount > 0) row('Remise', `- ${fmtNum(sale.discount_amount)}`);
+  row('Sous-total', fmtMoney(sale.subtotal));
+  if (sale.discount_amount > 0) row('Remise', `- ${fmtMoney(sale.discount_amount)}`);
   row('NET A PAYER', fmtMoney(sale.total), true);
   row('Recu', fmtMoney(sale.amount_received));
   row('Monnaie', fmtMoney(sale.change_due));

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3, Bell, Building2, CheckCheck, ChevronDown, FileText, KeyRound, LayoutDashboard, LogOut, Menu, Moon, Package,
-  Pill, Receipt, Search, Settings, ShoppingCart, Sun, Truck, Users, Wallet, X,
+  BarChart3, Bell, Building2, CheckCheck, Check, ChevronDown, FileText, KeyRound, LayoutDashboard, LogOut, Menu,
+  Package, Palette, Pill, Receipt, Search, Settings, ShoppingCart, Truck, Users, Wallet, X,
 } from 'lucide-react';
-import { api, Badge, errMsg, fmtDate, fmtDateTime, LogoMark, Modal, Spinner, useAuth, useTheme, useToast, type Tone } from './lib';
+import { api, Badge, errMsg, fmtCDF, fmtDate, fmtDateTime, LogoMark, Modal, Spinner, useAuth, useMoney, useTheme, useToast, type ThemeName, type Tone } from './lib';
+import { tr, useLang, type Lang } from './i18n';
 
 const NAV: { group: string; items: { to: string; label: string; icon: any; perms: string[]; any?: boolean }[] }[] = [
   { group: 'Pilotage', items: [{ to: '/', label: 'Tableau de bord', icon: LayoutDashboard, perms: ['dashboard.view'] }] },
@@ -46,16 +47,25 @@ const NAV: { group: string; items: { to: string; label: string; icon: any; perms
   },
 ];
 
+const THEMES: { key: ThemeName; label: string; swatch: string }[] = [
+  { key: 'light', label: 'Clair', swatch: '#0e8276' },
+  { key: 'dark', label: 'Sombre', swatch: '#16302a' },
+  { key: 'blue', label: 'Bleu clair', swatch: '#2563eb' },
+];
+
 const TONE: Record<string, Tone> = { danger: 'red', warning: 'amber', success: 'green', info: 'blue' };
 
 export default function Layout() {
   const { user, logout, refresh, can } = useAuth();
-  const { dark, toggle } = useTheme();
+  const { theme, setTheme } = useTheme();
+  const { lang, setLang } = useLang();
+  useMoney(); // se met à jour quand la devise ou le taux change
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
+  const [prefsOpen, setPrefsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<any>(null);
   const [searching, setSearching] = useState(false);
@@ -65,14 +75,13 @@ export default function Layout() {
   const [userOpen, setUserOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const [today, setToday] = useState(fmtDate(new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Kinshasa' })));
-  const canNotif = can('notifications.view') || !!user?.permissions.includes('notifications.view');
 
   const loadNotifs = useCallback(async () => {
     if (!user?.permissions.includes('notifications.view')) return;
     try { setNotifs(await api.get('/notifications')); } catch { /* silencieux */ }
   }, [user]);
 
-  useEffect(() => { setMobileOpen(false); setNotifOpen(false); setUserOpen(false); }, [location.pathname]);
+  useEffect(() => { setMobileOpen(false); setNotifOpen(false); setUserOpen(false); setPrefsOpen(false); }, [location.pathname]);
   useEffect(() => {
     const t = setTimeout(loadNotifs, 400);
     return () => clearTimeout(t);
@@ -142,10 +151,10 @@ export default function Layout() {
 
   const titleFor = (r: any, group: string) => {
     if (group === 'Produits') return `${r.name} · ${r.code}`;
-    if (group === 'Ventes & factures') return `${r.invoice_number} · ${r.customer_name || 'Client de passage'} · ${fmtNumShort(r.total)} CDF`;
+    if (group === 'Ventes & factures') return `${r.invoice_number} · ${r.customer_name || tr('Client de passage')} · ${fmtCDF(r.total)}`;
     if (group === 'Fournisseurs') return `${r.name}${r.phone ? ' · ' + r.phone : ''}`;
     if (group === 'Commandes') return `${r.reference} · ${r.supplier_name}`;
-    if (group === 'Lots') return `Lot ${r.batch_number} · ${r.product_name}`;
+    if (group === 'Lots') return `${tr('Lot')} ${r.batch_number} · ${r.product_name}`;
     return `${r.full_name} (@${r.username})`;
   };
 
@@ -156,12 +165,12 @@ export default function Layout() {
         if (!items.length) return null;
         return (
           <div key={group.group}>
-            <div className="px-3 mb-1.5 text-[10px] font-extrabold uppercase tracking-[0.14em]" style={{ color: 'var(--sidebar-muted)' }}>{group.group}</div>
+            <div className="px-3 mb-1.5 text-[10px] font-extrabold uppercase tracking-[0.14em]" style={{ color: 'var(--sidebar-muted)' }}>{tr(group.group)}</div>
             <div className="space-y-1">
               {items.map((it) => (
                 <NavLink key={it.to} to={it.to} end={it.to === '/'} className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}>
                   <it.icon size={17} strokeWidth={2.1} />
-                  <span>{it.label}</span>
+                  <span>{tr(it.label)}</span>
                   {it.to === '/pos' && <span className="ml-auto text-[9.5px] font-extrabold px-1.5 py-0.5 rounded" style={{ background: 'rgba(251,191,36,.18)', color: '#fcd34d' }}>F2</span>}
                 </NavLink>
               ))}
@@ -178,7 +187,7 @@ export default function Layout() {
         <LogoMark size={40} />
         <div className="leading-tight">
           <div className="text-white font-extrabold text-[15px] tracking-[0.04em]">BELLAMIE</div>
-          <div className="text-[9.5px] font-bold tracking-[0.22em] uppercase" style={{ color: '#6fc7ba' }}>Pharmacie</div>
+          <div className="text-[9.5px] font-bold tracking-[0.22em] uppercase" style={{ color: '#6fc7ba' }}>{tr('Pharmacie')}</div>
         </div>
       </div>
       {nav}
@@ -221,22 +230,22 @@ export default function Layout() {
 
           <div className="relative flex-1 max-w-[460px]">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 muted" />
-            <input ref={searchRef} className="input pl-9 pr-14" style={{ background: 'var(--surface-2)' }} placeholder="Rechercher médicament, facture, fournisseur, lot…"
+            <input ref={searchRef} className="input pl-9 pr-14" style={{ background: 'var(--surface-2)' }} placeholder={tr('Rechercher médicament, facture, fournisseur, lot…')}
               value={search} onChange={(e) => { setSearch(e.target.value); setShowSearch(true); }} onFocus={() => setShowSearch(true)} />
             <span className="hidden md:inline absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold px-1.5 py-0.5 rounded border muted" style={{ borderColor: 'var(--border-strong)' }}>Ctrl K</span>
             {showSearch && search.trim().length >= 2 && (
               <>
                 <div className="fixed inset-0 z-30" onClick={() => setShowSearch(false)} />
                 <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-40 card p-2 max-h-[65vh] overflow-y-auto">
-                  {searching && <div className="px-3 py-3 text-[12.5px] muted">Recherche…</div>}
-                  {!searching && searchGroups.length === 0 && <div className="px-3 py-3 text-[12.5px] muted">Aucun résultat pour « {search} ».</div>}
+                  {searching && <div className="px-3 py-3 text-[12.5px] muted">{tr('Recherche…')}</div>}
+                  {!searching && searchGroups.length === 0 && <div className="px-3 py-3 text-[12.5px] muted">{tr('Aucun résultat pour')} « {search} ».</div>}
                   {!searching && searchGroups.map((g) => (
                     <div key={g.title} className="mb-1">
-                      <div className="px-3 pt-2 pb-1 text-[10px] font-extrabold uppercase tracking-wider muted">{g.title}</div>
+                      <div className="px-3 pt-2 pb-1 text-[10px] font-extrabold uppercase tracking-wider muted">{tr(g.title)}</div>
                       {g.items.map((r) => (
                         <button key={`${g.title}-${r.id}`} onClick={() => go(r.route)} className="w-full text-left px-3 py-2 rounded-lg text-[13px] hover:bg-[var(--surface-3)] cursor-pointer flex items-center justify-between gap-2">
                           <span className="truncate font-semibold">{titleFor(r, g.title)}</span>
-                          {g.title === 'Produits' && <span className={`badge ${r.available ? 'badge-green' : 'badge-red'} shrink-0`}>{r.sellable} dispo.</span>}
+                          {g.title === 'Produits' && <span className={`badge ${r.available ? 'badge-green' : 'badge-red'} shrink-0`}>{r.sellable} {tr('dispo.')}</span>}
                           {g.title === 'Lots' && <span className="text-[11px] muted shrink-0">Exp. {fmtDate(r.expiry_date)}</span>}
                         </button>
                       ))}
@@ -249,10 +258,42 @@ export default function Layout() {
 
           <div className="ml-auto flex items-center gap-1.5">
             <span className="hidden xl:block muted text-[12px] font-semibold mr-1">{today} · Kinshasa</span>
-            <button className="btn btn-ghost btn-icon" onClick={toggle} title={dark ? 'Mode clair' : 'Mode sombre'}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
+
+            {/* Apparence : thème + langue */}
+            <div className="relative">
+              <button className="btn btn-ghost btn-icon" onClick={() => { setPrefsOpen((v) => !v); setNotifOpen(false); setUserOpen(false); }} title={`${tr('Thème')} / ${tr('Langue')}`} aria-label={`${tr('Thème')} / ${tr('Langue')}`}>
+                <Palette size={18} />
+              </button>
+              {prefsOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setPrefsOpen(false)} />
+                  <div className="absolute right-0 top-[calc(100%+8px)] z-40 card w-[250px] p-3">
+                    <div className="text-[10.5px] font-extrabold uppercase tracking-wider muted mb-2">{tr('Thème')}</div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {THEMES.map((t) => (
+                        <button key={t.key} onClick={() => { setTheme(t.key); setPrefsOpen(false); }} className="flex flex-col items-center gap-1.5 rounded-xl px-2 py-2.5 text-[11px] font-bold border transition cursor-pointer"
+                          style={{ borderColor: theme === t.key ? 'var(--brand)' : 'var(--border)', background: theme === t.key ? 'var(--brand-soft)' : 'var(--surface)', color: theme === t.key ? 'var(--brand-ink)' : 'var(--text-2)' }}>
+                          <span className="w-5 h-5 rounded-full border" style={{ background: t.swatch, borderColor: 'var(--border-strong)' }} />
+                          <span>{tr(t.label)}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <div className="text-[10.5px] font-extrabold uppercase tracking-wider muted mt-3.5 mb-2">{tr('Langue')}</div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {([['fr', 'Français'], ['en', 'English']] as [Lang, string][]).map(([code, label]) => (
+                        <button key={code} onClick={() => { setLang(code); setPrefsOpen(false); }} className="flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[11.5px] font-bold border transition cursor-pointer"
+                          style={{ borderColor: lang === code ? 'var(--brand)' : 'var(--border)', background: lang === code ? 'var(--brand-soft)' : 'var(--surface)', color: lang === code ? 'var(--brand-ink)' : 'var(--text-2)' }}>
+                          {lang === code && <Check size={13} />} {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
 
             <div className="relative">
-              <button className="btn btn-ghost btn-icon relative" onClick={() => { setNotifOpen((v) => !v); setUserOpen(false); if (!notifOpen) loadNotifs(); }} title="Notifications">
+              <button className="btn btn-ghost btn-icon relative" onClick={() => { setNotifOpen((v) => !v); setUserOpen(false); setPrefsOpen(false); if (!notifOpen) loadNotifs(); }} title={tr('Notifications')}>
                 <Bell size={18} />
                 {notifs.unread > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full text-[9.5px] font-extrabold text-white flex items-center justify-center" style={{ background: 'var(--red)' }}>{notifs.unread > 99 ? '99+' : notifs.unread}</span>}
               </button>
@@ -261,16 +302,16 @@ export default function Layout() {
                   <div className="fixed inset-0 z-30" onClick={() => setNotifOpen(false)} />
                   <div className="absolute right-0 top-[calc(100%+8px)] z-40 card w-[360px] max-w-[92vw] overflow-hidden">
                     <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'var(--border)' }}>
-                      <div className="font-extrabold text-[13.5px]">Notifications {notifs.unread > 0 && <span className="badge badge-red ml-1">{notifs.unread} non lue{notifs.unread > 1 ? 's' : ''}</span>}</div>
-                      <button className="link text-[11.5px] flex items-center gap-1" onClick={readAll}><CheckCheck size={13} /> Tout lire</button>
+                      <div className="font-extrabold text-[13.5px]">{tr('Notifications')} {notifs.unread > 0 && <span className="badge badge-red ml-1">{notifs.unread} {tr(notifs.unread > 1 ? 'non lues' : 'non lue')}</span>}</div>
+                      <button className="link text-[11.5px] flex items-center gap-1" onClick={readAll}><CheckCheck size={13} /> {tr('Tout lire')}</button>
                     </div>
                     <div className="max-h-[420px] overflow-y-auto">
-                      {notifs.items.length === 0 && <div className="p-6 text-center muted text-[12.5px]">Aucune notification.</div>}
+                      {notifs.items.length === 0 && <div className="p-6 text-center muted text-[12.5px]">{tr('Aucune notification.')}</div>}
                       {notifs.items.map((n) => (
                         <button key={n.id} onClick={() => openNotif(n)} className="w-full text-left px-4 py-3 border-b hover:bg-[var(--surface-2)] cursor-pointer flex gap-2.5" style={{ borderColor: 'var(--border)', background: n.is_read ? undefined : 'color-mix(in srgb, var(--brand-soft) 45%, transparent)' }}>
                           <span className="mt-1.5 w-2 h-2 rounded-full shrink-0" style={{ background: n.is_read ? 'var(--border-strong)' : `var(--${n.severity === 'danger' ? 'red' : n.severity === 'warning' ? 'amber' : n.severity === 'success' ? 'green' : 'blue'})` }} />
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap"><span className="font-bold text-[12.5px]">{n.title}</span><Badge tone={TONE[n.severity] ?? 'slate'}>{n.type === 'out_of_stock' ? 'Rupture' : n.type === 'low_stock' ? 'Stock faible' : n.type === 'expiring' ? 'Expiration' : n.type === 'expired' ? 'Expiré' : n.type === 'supplier_debt' ? 'Dette' : n.type === 'cash_gap' ? 'Caisse' : n.type === 'pending_purchase' ? 'Commande' : 'Info'}</Badge></div>
+                            <div className="flex items-center gap-2 flex-wrap"><span className="font-bold text-[12.5px]">{n.title}</span><Badge tone={TONE[n.severity] ?? 'slate'}>{tr(n.type === 'out_of_stock' ? 'Rupture' : n.type === 'low_stock' ? 'Stock faible' : n.type === 'expiring' ? 'Expiration' : n.type === 'expired' ? 'Expiré' : n.type === 'supplier_debt' ? 'Dette' : n.type === 'cash_gap' ? 'Caisse' : n.type === 'pending_purchase' ? 'Commande' : 'Info')}</Badge></div>
                             <div className="muted text-[11.5px] mt-0.5 leading-snug">{n.message}</div>
                             <div className="muted text-[10.5px] mt-1">{fmtDateTime(n.created_at)}</div>
                           </div>
@@ -283,7 +324,7 @@ export default function Layout() {
             </div>
 
             <div className="relative">
-              <button className="flex items-center gap-2 pl-1.5 pr-2 py-1.5 rounded-xl hover:bg-[var(--surface-3)] cursor-pointer" onClick={() => { setUserOpen((v) => !v); setNotifOpen(false); }}>
+              <button className="flex items-center gap-2 pl-1.5 pr-2 py-1.5 rounded-xl hover:bg-[var(--surface-3)] cursor-pointer" onClick={() => { setUserOpen((v) => !v); setNotifOpen(false); setPrefsOpen(false); }}>
                 <span className="w-8 h-8 rounded-full flex items-center justify-center text-[12px] font-extrabold" style={{ background: 'var(--brand-soft)', color: 'var(--brand-ink)' }}>{(user?.full_name || '?').slice(0, 1).toUpperCase()}</span>
                 <span className="hidden md:block text-left leading-tight">
                   <span className="block text-[12px] font-bold max-w-[130px] truncate">{user?.full_name}</span>
@@ -295,8 +336,8 @@ export default function Layout() {
                 <>
                   <div className="fixed inset-0 z-30" onClick={() => setUserOpen(false)} />
                   <div className="absolute right-0 top-[calc(100%+8px)] z-40 card w-[230px] p-1.5">
-                    <button className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-[13px] font-semibold hover:bg-[var(--surface-3)] cursor-pointer" onClick={() => { setUserOpen(false); setPwOpen(true); }}><KeyRound size={15} /> Changer mon mot de passe</button>
-                    <button className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-[13px] font-semibold hover:bg-[var(--surface-3)] cursor-pointer" style={{ color: 'var(--red)' }} onClick={() => { setUserOpen(false); logout(); }}><LogOut size={15} /> Se déconnecter</button>
+                    <button className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-[13px] font-semibold hover:bg-[var(--surface-3)] cursor-pointer" onClick={() => { setUserOpen(false); setPwOpen(true); }}><KeyRound size={15} /> {tr('Changer mon mot de passe')}</button>
+                    <button className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-[13px] font-semibold hover:bg-[var(--surface-3)] cursor-pointer" style={{ color: 'var(--red)' }} onClick={() => { setUserOpen(false); logout(); }}><LogOut size={15} /> {tr('Se déconnecter')}</button>
                   </div>
                 </>
               )}
@@ -314,10 +355,6 @@ export default function Layout() {
   );
 }
 
-function fmtNumShort(n: any) {
-  return Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/[\u202F\u00A0]/g, ' ');
-}
-
 export function PasswordModal({ open, forced, onClose, onDone }: { open: boolean; forced?: boolean; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const [cur, setCur] = useState('');
@@ -326,24 +363,24 @@ export function PasswordModal({ open, forced, onClose, onDone }: { open: boolean
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (open) { setCur(''); setNw(''); setCf(''); } }, [open]);
   const submit = async () => {
-    if (nw !== cf) { toast('Les deux nouveaux mots de passe ne correspondent pas.', 'error'); return; }
+    if (nw !== cf) { toast(tr('Les deux nouveaux mots de passe ne correspondent pas.'), 'error'); return; }
     setBusy(true);
     try {
       await api.post('/auth/change-password', { current_password: cur, new_password: nw });
-      toast(forced ? 'Mot de passe modifié. Bienvenue !' : 'Mot de passe modifié avec succès.');
+      toast(forced ? tr('Mot de passe modifié. Bienvenue !') : tr('Mot de passe modifié avec succès.'));
       onDone();
     } catch (e) { toast(errMsg(e), 'error'); } finally { setBusy(false); }
   };
   return (
-    <Modal open={open} onClose={() => { if (!forced) onClose(); }} title={forced ? 'Nouveau mot de passe requis' : 'Changer mon mot de passe'} subtitle={forced ? 'Pour votre sécurité, définissez un nouveau mot de passe avant de continuer.' : 'Minimum 8 caractères, avec au moins une lettre et un chiffre.'} width={440}
+    <Modal open={open} onClose={() => { if (!forced) onClose(); }} title={forced ? tr('Nouveau mot de passe requis') : tr('Changer mon mot de passe')} subtitle={forced ? tr('Pour votre sécurité, définissez un nouveau mot de passe avant de continuer.') : tr('Minimum 8 caractères, avec au moins une lettre et un chiffre.')} width={440}
       footer={<>
-        {!forced && <button className="btn btn-secondary" onClick={onClose} disabled={busy}>Annuler</button>}
-        <button className="btn btn-primary" onClick={submit} disabled={busy || !cur || !nw || !cf}>{busy && <Spinner size={15} />} Enregistrer le mot de passe</button>
+        {!forced && <button className="btn btn-secondary" onClick={onClose} disabled={busy}>{tr('Annuler')}</button>}
+        <button className="btn btn-primary" onClick={submit} disabled={busy || !cur || !nw || !cf}>{busy && <Spinner size={15} />} {tr('Enregistrer le mot de passe')}</button>
       </>}>
       <div className="space-y-3">
-        <div><label className="label">Mot de passe actuel</label><input className="input" type="password" value={cur} onChange={(e) => setCur(e.target.value)} autoFocus /></div>
-        <div><label className="label">Nouveau mot de passe</label><input className="input" type="password" value={nw} onChange={(e) => setNw(e.target.value)} /></div>
-        <div><label className="label">Confirmer le nouveau mot de passe</label><input className="input" type="password" value={cf} onChange={(e) => setCf(e.target.value)} /></div>
+        <div><label className="label">{tr('Mot de passe actuel')}</label><input className="input" type="password" value={cur} onChange={(e) => setCur(e.target.value)} autoFocus /></div>
+        <div><label className="label">{tr('Nouveau mot de passe')}</label><input className="input" type="password" value={nw} onChange={(e) => setNw(e.target.value)} /></div>
+        <div><label className="label">{tr('Confirmer le nouveau mot de passe')}</label><input className="input" type="password" value={cf} onChange={(e) => setCf(e.target.value)} /></div>
       </div>
     </Modal>
   );

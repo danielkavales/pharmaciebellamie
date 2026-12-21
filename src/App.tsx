@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
-import { AuthProvider, Loader, LogoMark, ThemeProvider, ToastProvider, useAuth } from './lib';
+import { AuthProvider, Loader, LogoMark, MoneyProvider, ThemeProvider, ToastProvider, useAuth } from './lib';
+import { tr, useLang } from './i18n';
 import Layout from './Layout';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -26,8 +27,8 @@ function Forbidden() {
   return (
     <div className="card card-pad max-w-lg mx-auto text-center py-12 mt-8">
       <div className="w-14 h-14 rounded-2xl mx-auto flex items-center justify-center mb-4" style={{ background: 'var(--red-soft)', color: 'var(--red)' }}><ShieldAlert size={26} /></div>
-      <h1 className="text-[19px] font-extrabold m-0">Accès refusé</h1>
-      <p className="muted text-[13px] mt-2">Votre rôle ne vous autorise pas à consulter cette page. Contactez un administrateur si vous pensez qu’il s’agit d’une erreur.</p>
+      <h1 className="text-[19px] font-extrabold m-0">{tr('Accès refusé')}</h1>
+      <p className="muted text-[13px] mt-2">{tr('Votre rôle ne vous autorise pas à consulter cette page. Contactez un administrateur si vous pensez qu’il s’agit d’une erreur.')}</p>
     </div>
   );
 }
@@ -69,33 +70,36 @@ function LoginGate() {
 }
 
 export default function App() {
+  useLang(); // re-render toute l'application quand la langue change
   return (
     <ThemeProvider>
-      <ToastProvider>
-        <AuthProvider>
-          <BrowserRouter>
-            <Routes>
-              <Route path="/login" element={<LoginGate />} />
-              <Route path="/register" element={<Register />} />
-              <Route element={<Protected />}>
-                <Route index element={<HomeGate />} />
-                <Route path="pos" element={<Guard perms={['pos.use']}><POS /></Guard>} />
-                <Route path="sales" element={<Guard perms={['sales.view']}><Sales /></Guard>} />
-                <Route path="invoices" element={<Guard perms={['sales.view']}><InvoicesPage /></Guard>} />
-                <Route path="products" element={<Guard perms={['products.view']}><Products /></Guard>} />
-                <Route path="stock" element={<Guard perms={['stock.view']}><Stock /></Guard>} />
-                <Route path="purchases" element={<Guard perms={['purchases.view']}><Purchases /></Guard>} />
-                <Route path="suppliers" element={<Guard perms={['suppliers.view']}><SuppliersPage /></Guard>} />
-                <Route path="cash" element={<Guard perms={['cash.view', 'expenses.view']} any><Cash /></Guard>} />
-                <Route path="reports" element={<Guard perms={['reports.view']}><Reports /></Guard>} />
-                <Route path="users" element={<Guard perms={['users.manage', 'audit.view']} any><UsersPage /></Guard>} />
-                <Route path="settings" element={<Guard perms={['settings.manage', 'backup.manage']} any><SettingsPage /></Guard>} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Route>
-            </Routes>
-          </BrowserRouter>
-        </AuthProvider>
-      </ToastProvider>
-    </ThemeProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <MoneyProvider>
+              <BrowserRouter>
+                <Routes>
+                  <Route path="/login" element={<LoginGate />} />
+                  <Route path="/register" element={<Register />} />
+                  <Route element={<Protected />}>
+                    <Route index element={<HomeGate />} />
+                    <Route path="pos" element={<Guard perms={['pos.use']}><POS /></Guard>} />
+                    <Route path="sales" element={<Guard perms={['sales.view']}><Sales /></Guard>} />
+                    <Route path="invoices" element={<Guard perms={['sales.view']}><InvoicesPage /></Guard>} />
+                    <Route path="products" element={<Guard perms={['products.view']}><Products /></Guard>} />
+                    <Route path="stock" element={<Guard perms={['stock.view']}><Stock /></Guard>} />
+                    <Route path="purchases" element={<Guard perms={['purchases.view']}><Purchases /></Guard>} />
+                    <Route path="suppliers" element={<Guard perms={['suppliers.view']}><SuppliersPage /></Guard>} />
+                    <Route path="cash" element={<Guard perms={['cash.view', 'expenses.view']} any><Cash /></Guard>} />
+                    <Route path="reports" element={<Guard perms={['reports.view']}><Reports /></Guard>} />
+                    <Route path="users" element={<Guard perms={['users.manage', 'audit.view']} any><UsersPage /></Guard>} />
+                    <Route path="settings" element={<Guard perms={['settings.manage', 'backup.manage']} any><SettingsPage /></Guard>} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Route>
+                </Routes>
+              </BrowserRouter>
+            </MoneyProvider>
+          </AuthProvider>
+        </ToastProvider>
+      </ThemeProvider>
   );
 }

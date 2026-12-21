@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   pharmacy_id_national: '01-000-N00000',
   invoice_footer: 'Merci de votre confiance et bonne santé !',
   currency: 'CDF',
+  exchange_rate_usd: '2800',
   session_timeout_minutes: '30',
   expiry_alert_days: '90',
   max_discount_percent: '10',
@@ -84,6 +85,11 @@ export function updateSettings(values: Record<string, unknown>, userId?: number)
       if (key === 'backup_retention') {
         const n = Number(value);
         if (!Number.isFinite(n) || n < 3 || n > 500) throw new Error('La rétention des sauvegardes doit être comprise entre 3 et 500.');
+      }
+      if (key === 'currency' && value !== 'CDF' && value !== 'USD') throw new Error('La devise doit être CDF ou USD.');
+      if (key === 'exchange_rate_usd') {
+        const n = Number(value);
+        if (!Number.isInteger(n) || n < 1 || n > 1000000) throw new Error('Le taux de change doit être un entier entre 1 et 1 000 000 CDF pour 1 USD.');
       }
       if (key === 'pharmacy_name' && !value) throw new Error("Le nom de la pharmacie est obligatoire.");
       stmt.run(key, value, now);

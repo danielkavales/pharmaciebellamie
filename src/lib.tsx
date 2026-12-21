@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, Loader2, X, XCircle } from 'lucide-react';
+import { tr } from './i18n';
 
 // ============================ API CLIENT =============================
 export class ApiError extends Error {
@@ -39,7 +40,7 @@ async function request<T = any>(method: string, path: string, body?: any, params
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new ApiError('Impossible de joindre le serveur. Vérifiez qu’il est démarré.', 0, 'NETWORK');
+    throw new ApiError(tr('Impossible de joindre le serveur. Vérifiez qu’il est démarré.'), 0, 'NETWORK');
   }
   let data: any = null;
   const text = await res.text();
@@ -77,7 +78,31 @@ export function openApiFile(path: string, params?: Params, newTab = true) {
 
 // ============================ FORMATAGE ==============================
 export const fmtNum = (n: any) => Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/[\u202F\u00A0]/g, ' ');
-export const fmtCDF = (n: any) => `${fmtNum(n)} CDF`;
+
+// ============================ DEVISE =================================
+// La base stocke toujours des entiers en CDF. La devise d'affichage (CDF ou USD)
+// et le taux de change (CDF pour 1 USD) sont définis dans les paramètres.
+export type CurrencyCode = 'CDF' | 'USD';
+let moneyCfg: { currency: CurrencyCode; rate: number } = { currency: 'CDF', rate: 2800 };
+export function setMoneyConfig(next: { currency?: string; rate?: number | string }): void {
+  const currency: CurrencyCode = String(next.currency ?? '').toUpperCase() === 'USD' ? 'USD' : 'CDF';
+  const rate = Number(next.rate);
+  moneyCfg = { currency, rate: Number.isFinite(rate) && rate > 0 ? rate : 2800 };
+}
+export const getMoneyConfig = () => moneyCfg;
+export const curCode = () => moneyCfg.currency;
+export const curRate = () => moneyCfg.rate;
+export function fmtMoneyCDF(n: any, currency: CurrencyCode = moneyCfg.currency): string {
+  const base = Number(n) || 0;
+  if (currency === 'USD') {
+    const usd = base / moneyCfg.rate;
+    return `${usd.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/[\u202F\u00A0]/g, ' ')} USD`;
+  }
+  return `${fmtNum(base)} CDF`;
+}
+export const fmtCDF = (n: any) => fmtMoneyCDF(n);
+/** Montant équivalent dans l'autre devise (CDF <-> USD). */
+export const fmtAlt = (n: any) => fmtMoneyCDF(n, moneyCfg.currency === 'USD' ? 'CDF' : 'USD');
 export const fmtQty = (n: any) => (Number.isFinite(Number(n)) ? Number(n).toLocaleString('fr-FR').replace(/[\u202F\u00A0]/g, ' ') : '-');
 export const fmtDate = (s?: string | null) => {
   if (!s) return '—';
@@ -111,7 +136,7 @@ export const yearStartISO = (date = todayISO()) => `${date.slice(0, 4)}-01-01`;
 export const PAYMENT_LABELS: Record<string, string> = {
   cash: 'Espèces', mobile_money: 'Mobile Money', bank_transfer: 'Virement bancaire', card: 'Carte bancaire', credit: 'Avoir / Crédit',
 };
-export const payLabel = (m?: string | null) => (m ? m.split(',').map((x) => PAYMENT_LABELS[x] ?? x).join(' + ') : '—');
+export const payLabel = (m?: string | null) => (m ? m.split(',').map((x) => tr(PAYMENT_LABELS[x] ?? x)).join(' + ') : '—');
 
 export const SALE_STATUS: Record<string, { label: string; tone: Tone }> = {
   completed: { label: 'Validée', tone: 'green' },
@@ -128,7 +153,7 @@ export const PURCHASE_STATUS: Record<string, { label: string; tone: Tone }> = {
 };
 
 export function errMsg(e: unknown): string {
-  return e instanceof Error ? e.message : 'Une erreur est survenue.';
+  return e instanceof Error ? e.message : tr('Une erreur est survenue.');
 }
 
 // ============================ AUTHENTIFICATION =======================
@@ -174,17 +199,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+// ============================ DEVISE (CONTEXTE) =======================
+export function MoneyProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  const [cfg, setCfg] = useState(() => getMoneyConfig());
+  const refresh = useCallback(async () => {
+    try {
+      const res = await api.get('/settings');
+      setMoneyConfig({ currency: res.settings?.currency, rate: res.settings?.exchange_rate_usd });
+      setCfg(getMoneyConfig());
+    } catch { /* garde la configuration actuelle */ }
+  }, []);
+  useEffect(() => { if (user) refresh(); }, [user?.id, refresh]);
+  const value = useMemo(() => ({ ...cfg, refresh }), [cfg, refresh]);
+  return <MoneyContext.Provider value={value}>{children}</MoneyContext.Provider>;
+}
+const MoneyContext = createContext<{ currency: CurrencyCode; rate: number; refresh: () => Promise<void> }>({ currency: 'CDF', rate: 2800, refresh: async () => {} });
+export const useMoney = () => useContext(MoneyContext);
+
 // ============================ THÈME ==================================
-const ThemeContext = createContext<{ dark: boolean; toggle: () => void }>({ dark: false, toggle: () => {} });
+export type ThemeName = 'light' | 'dark' | 'blue';
+const ThemeContext = createContext<{ theme: ThemeName; dark: boolean; setTheme: (t: ThemeName) => void; toggle: () => void }>({ theme: 'light', dark: false, setTheme: () => {}, toggle: () => {} });
 export const useTheme = () => useContext(ThemeContext);
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [dark, setDark] = useState(() => localStorage.getItem('pb-theme') === 'dark');
+  const [theme, setTheme] = useState<ThemeName>(() => {
+    const saved = localStorage.getItem('pb-theme');
+    return saved === 'dark' || saved === 'blue' ? saved : 'light';
+  });
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark);
-    localStorage.setItem('pb-theme', dark ? 'dark' : 'light');
-  }, [dark]);
-  const toggle = useCallback(() => setDark((d) => !d), []);
-  return <ThemeContext.Provider value={{ dark, toggle }}>{children}</ThemeContext.Provider>;
+    const el = document.documentElement;
+    el.classList.toggle('dark', theme === 'dark');
+    el.classList.toggle('blue', theme === 'blue');
+    localStorage.setItem('pb-theme', theme);
+  }, [theme]);
+  const toggle = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), []);
+  return <ThemeContext.Provider value={{ theme, dark: theme === 'dark', setTheme, toggle }}>{children}</ThemeContext.Provider>;
 }
 
 // ============================ TOASTS =================================
@@ -226,8 +275,8 @@ export function Badge({ tone = 'slate', children }: { tone?: Tone; children: Rea
 export function Spinner({ size = 18 }: { size?: number }) {
   return <Loader2 size={size} className="spin" />;
 }
-export function Loader({ label = 'Chargement…' }: { label?: string }) {
-  return <div className="flex items-center justify-center gap-3 py-16 muted text-[13px]"><Spinner size={20} /> {label}</div>;
+export function Loader({ label }: { label?: string }) {
+  return <div className="flex items-center justify-center gap-3 py-16 muted text-[13px]"><Spinner size={20} /> {label ?? tr('Chargement…')}</div>;
 }
 
 interface ModalProps {
@@ -252,7 +301,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
             <h3 className="text-[17px] font-extrabold tracking-tight m-0">{title}</h3>
             {subtitle && <p className="muted text-[12.5px] mt-1 mb-0">{subtitle}</p>}
           </div>
-          <button className="btn btn-ghost btn-icon shrink-0" onClick={onClose} aria-label="Fermer"><X size={17} /></button>
+          <button className="btn btn-ghost btn-icon shrink-0" onClick={onClose} aria-label={tr('Fermer')}><X size={17} /></button>
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
@@ -265,12 +314,12 @@ interface ConfirmProps {
   open: boolean; title: string; message: React.ReactNode; onClose: () => void; onConfirm: () => void;
   confirmLabel?: string; danger?: boolean; loading?: boolean; children?: React.ReactNode;
 }
-export function Confirm({ open, title, message, onClose, onConfirm, confirmLabel = 'Confirmer', danger, loading, children }: ConfirmProps) {
+export function Confirm({ open, title, message, onClose, onConfirm, confirmLabel, danger, loading, children }: ConfirmProps) {
   return (
     <Modal open={open} onClose={onClose} title={title} width={460}
       footer={<>
-        <button className="btn btn-secondary" onClick={onClose} disabled={loading}>Annuler</button>
-        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} onClick={onConfirm} disabled={loading}>{loading && <Spinner size={15} />} {confirmLabel}</button>
+        <button className="btn btn-secondary" onClick={onClose} disabled={loading}>{tr('Annuler')}</button>
+        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} onClick={onConfirm} disabled={loading}>{loading && <Spinner size={15} />} {confirmLabel ?? tr('Confirmer')}</button>
       </>}>
       <div className="text-[13.5px] leading-relaxed" style={{ color: 'var(--text-2)' }}>{message}</div>
       {children && <div className="mt-4">{children}</div>}
@@ -305,9 +354,9 @@ export function Pagination({ page, pages, onPage }: { page: number; pages: numbe
   if (pages <= 1) return null;
   return (
     <div className="flex items-center justify-center gap-2 mt-4">
-      <button className="btn btn-secondary btn-sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>Précédent</button>
-      <span className="muted text-[12px]">Page {page} / {pages}</span>
-      <button className="btn btn-secondary btn-sm" disabled={page >= pages} onClick={() => onPage(page + 1)}>Suivant</button>
+      <button className="btn btn-secondary btn-sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>{tr('Précédent')}</button>
+      <span className="muted text-[12px]">{tr('Page')} {page} / {pages}</span>
+      <button className="btn btn-secondary btn-sm" disabled={page >= pages} onClick={() => onPage(page + 1)}>{tr('Suivant')}</button>
     </div>
   );
 }
