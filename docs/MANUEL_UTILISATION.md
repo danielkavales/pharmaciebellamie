@@ -1,8 +1,26 @@
 # Manuel d'utilisation — PHARMACIE BELLAMIE
 
-## 1. Se connecter
+## 1. Installation, lancement et connexion
 
-1. Ouvrir l'application (lanceur `PHARMACIE-BELLAMIE.bat` ou <http://127.0.0.1:3001>).
+**Installer l'application (Windows)**
+
+1. Exécutez `Pharmacie-Bellamie-Setup.exe`. L'installation se fait pour l'utilisateur courant ; aucun droit administrateur n'est demandé.
+2. Deux raccourcis sont créés sur le Bureau et dans le menu Démarrer :
+   - **Pharmacie Bellamie** : utilisation réelle, base vierge dans `data/`, adresse `http://127.0.0.1:3001`.
+   - **Pharmacie Bellamie (Formation)** : formation avec des données de démonstration, base isolée `data-demo/`, adresse `http://127.0.0.1:3002`. Elle ne touche jamais aux données réelles.
+3. Double-cliquez sur l'icône : l'application démarre en arrière-plan, sans fenêtre de terminal (ni PowerShell ni cmd), puis s'ouvre dans votre navigateur. Si l'application tourne déjà, un clic ouvre simplement le navigateur.
+4. Les deux applications (réelle et formation) peuvent fonctionner en même temps. Un journal technique est écrit dans `logs/`.
+
+**Mettre à jour ou désinstaller sans perdre les données**
+
+- **Mise à jour** : lancez le nouvel installateur. Il arrête proprement l'application, remplace uniquement les fichiers du programme et conserve `data/`, `data-demo/` et `logs/`. La base `data/pharmacie.db` est copiée dans `data/pre-upgrade-backups/` avant l'opération.
+- **Réinstallation** : les données existantes sont retrouvées automatiquement.
+- **Désinstallation** (Windows, Applications installées) : le programme est retiré, les données sont conservées et leur emplacement est affiché à la fin.
+- Ne supprimez pas les dossiers `data` et `data-demo` si vous voulez garder vos données.
+
+**Se connecter**
+
+1. Ouvrir l'application avec l'icône **Pharmacie Bellamie** (ou ouvrir `http://127.0.0.1:3001` une fois l'application lancée ; formation : `http://127.0.0.1:3002`).
 2. Saisir l'identifiant et le mot de passe, puis **Se connecter**. Les boutons « Comptes de démonstration » pré-remplissent un compte selon le rôle.
 3. À la première connexion d'un compte créé avec l'option correspondante, un changement de mot de passe est imposé.
 4. La session se ferme automatiquement après la durée d'inactivité configurée (30 min par défaut).
@@ -102,12 +120,13 @@ Choisissez un rapport, une période (Aujourd'hui, 7 jours, 30 jours, Ce mois, Mo
 
 | Symptôme | Solution |
 |---|---|
-| Le navigateur n'affiche pas l'application | Vérifier que la fenêtre du serveur est ouverte et que l'adresse est `http://127.0.0.1:3001` |
+| Le navigateur n'affiche pas l'application | Cliquer de nouveau sur l'icône **Pharmacie Bellamie** ; vérifier l'adresse `http://127.0.0.1:3001` (formation : `http://127.0.0.1:3002`) et le journal dans `logs\serveur.log` |
+| Message d'erreur au lancement | Lire `logs\serveur.log` puis réinstaller avec `Pharmacie-Bellamie-Setup.exe` (les données sont conservées) |
 | « Accès refusé » | Le rôle ne dispose pas de la permission : demander à un administrateur |
 | Vente refusée « stock insuffisant » | Le stock vendable (lots non expirés) est inférieur à la quantité demandée : réceptionner ou ajuster le stock |
 | Caisse : boutons désactivés | La caisse est clôturée ou vous n'avez pas la permission « Gérer la caisse » |
 | Mot de passe oublié | Un administrateur réinitialise le mot de passe depuis « Utilisateurs » |
-| Réinitialiser la démonstration | `npm run seed` (efface la base et les factures, puis recrée les données de démonstration) |
+| Réinitialiser la démonstration | Utiliser la base de formation `data-demo` ou lancer `npm run seed` (efface la base et les factures, puis recrée les données de démonstration) |
 
 ## 14. Contact et support
 
@@ -119,5 +138,5 @@ Pour toute question, assistance technique ou demande d'évolution, contactez le 
 
 ---
 
-*PHARMACIE BELLAMIE — Manuel d'utilisation v1.0.0*
+*PHARMACIE BELLAMIE — Manuel d'utilisation v1.2.0*
 *Développé par Daniel Kavale — danielkavales@gmail.com — +243 972 050 606*

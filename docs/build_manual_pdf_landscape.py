@@ -73,7 +73,7 @@ story.append(Paragraph("Manuel d'utilisation (version ecran large)", ParagraphSt
 story.append(Spacer(1, 0.4*cm))
 story.append(Paragraph("Gestion pharmaceutique - ventes, stocks, achats, caisse, rapports", subtitle_style))
 story.append(Spacer(1, 0.8*cm))
-story.append(Paragraph("Version 1.0.0", small_style))
+story.append(Paragraph("Version 1.2.0", small_style))
 story.append(Paragraph("Developpe par Daniel Kavale", small_style))
 story.append(Paragraph("Telephone : +243 972 050 606 - E-mail : danielkavales@gmail.com", small_style))
 story.append(PageBreak())
@@ -209,7 +209,7 @@ def add_page_number(canvas, doc):
     canvas.saveState()
     canvas.setFont("Arial", 8)
     canvas.setFillColor(colors.HexColor("#6b7280"))
-    canvas.drawCentredString(PAGE[0]/2, 1*cm, "PHARMACIE BELLAMIE - Manuel d'utilisation (ecran large) v1.0.0 - Page %d" % doc.page)
+    canvas.drawCentredString(PAGE[0]/2, 1*cm, "PHARMACIE BELLAMIE - Manuel d'utilisation (ecran large) v1.2.0 - Page %d" % doc.page)
     canvas.restoreState()
 
 doc.build(story, onFirstPage=add_page_number, onLaterPages=add_page_number)
