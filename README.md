@@ -9,12 +9,23 @@ Application **web** complète de gestion d'officine : ventes au comptoir (POS) a
 
 ## Démarrage rapide (Windows)
 
-Deux lanceurs sont fournis :
+### Installation (version finale)
 
-- **`PHARMACIE-BELLAMIE.bat`** — **mode production** : base vierge (sans données de démonstration), stockée dans `data/`. À utiliser pour l'exploitation réelle.
-- **`PHARMACIE-BELLAMIE-DEMO.bat`** — **mode formation** : base pré-remplie avec des données de démonstration, stockée dans un dossier isolé `data-demo/` (n'affecte jamais la base de production). À utiliser pour la formation des utilisateurs.
+Lancez **`Pharmacie-Bellamie-Setup.exe`** (installateur Windows, aucune connaissance technique requise) :
 
-1. Double-cliquez sur le lanceur correspondant à votre usage (installe les dépendances et compile si nécessaire, démarre le serveur et ouvre le navigateur sur <http://127.0.0.1:3001>).
+1. L'installation se fait pour l'utilisateur courant (aucun droit administrateur demandé) et crée deux raccourcis (Bureau et menu Démarrer) :
+   - **Pharmacie Bellamie** — mode production (base vierge dans `data/`).
+   - **Pharmacie Bellamie (Formation)** — mode formation (données de démonstration dans `data-demo/`, isolées de la production, port 3002).
+2. Cliquez sur l'icône : l'application démarre **sans fenêtre de terminal** et s'ouvre dans votre navigateur (production : <http://127.0.0.1:3001>, formation : <http://127.0.0.1:3002>). Un journal technique est écrit dans `logs/`.
+3. **Aucune perte de données** : une mise à jour ou une réinstallation arrête l'application, remplace uniquement les fichiers du programme et conserve `data/`, `data-demo/` et `logs/`. La base `data/pharmacie.db` est copiée dans `data/pre-upgrade-backups/` avant chaque mise à jour. La désinstallation conserve les données et indique leur emplacement.
+4. Le compte par défaut est `admin` / `Admin@2026` (à changer après la première connexion).
+
+Pour les développeurs, les lanceurs en ligne de commande restent disponibles :
+
+- **`PHARMACIE-BELLAMIE.bat`** — mode production (base vierge dans `data/`).
+- **`PHARMACIE-BELLAMIE-DEMO.bat`** — mode formation (données de démonstration dans `data-demo/`, port 3002).
+
+1. Double-cliquez sur le lanceur correspondant à votre usage (installe les dépendances et compile si nécessaire, démarre le serveur et ouvre le navigateur).
 2. Connectez-vous avec un compte de démonstration :
 
 | Rôle | Identifiant | Mot de passe |
@@ -68,7 +79,9 @@ docs/DOCUMENTATION_TECHNIQUE.md architecture, modèle de données, API, sécurit
 data/              base SQLite pharmacie.db, factures/ (PDF archivés), backups/
 dist/              interface compilée servie par Express
 PHARMACIE-BELLAMIE.bat         lanceur Windows — mode production (base vierge)
-PHARMACIE-BELLAMIE-DEMO.bat    lanceur Windows — mode formation (base de démonstration)
+PHARMACIE-BELLAMIE-DEMO.bat    lanceur Windows — mode formation (base de démonstration, port 3002)
+Pharmacie-Bellamie-Setup.exe   installateur Windows (raccourcis Bureau et menu Démarrer)
+installer/                     sources de l'installateur (Inno Setup, lanceur C#, icône) et README de construction
 ```
 
 ## Documentation
