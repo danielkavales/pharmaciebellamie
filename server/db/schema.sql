@@ -105,6 +105,8 @@ CREATE TABLE IF NOT EXISTS products (
   purchase_price INTEGER NOT NULL DEFAULT 0 CHECK (purchase_price >= 0),
   sale_price INTEGER NOT NULL DEFAULT 0 CHECK (sale_price >= 0),
   price_currency TEXT NOT NULL DEFAULT 'CDF' CHECK (price_currency IN ('CDF','USD')),
+  purchase_currency TEXT NOT NULL DEFAULT 'CDF' CHECK (purchase_currency IN ('CDF','USD')),
+  purchase_price_fx INTEGER NOT NULL DEFAULT 0 CHECK (purchase_price_fx >= 0),
   min_stock INTEGER NOT NULL DEFAULT 5 CHECK (min_stock >= 0),
   supplier_id INTEGER REFERENCES suppliers(id) ON DELETE SET NULL,
   description TEXT,

@@ -194,10 +194,10 @@ router.post('/', requirePermission('products.manage'), (req, res) => {
   const run = db.transaction(() => {
     const info = db
       .prepare(
-        `INSERT INTO products (code, name, dci, category_id, form, dosage, packaging_unit, manufacturer, country, purchase_price, sale_price, price_currency, min_stock, supplier_id, description, active, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO products (code, name, dci, category_id, form, dosage, packaging_unit, manufacturer, country, purchase_price, purchase_currency, purchase_price_fx, sale_price, price_currency, min_stock, supplier_id, description, active, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(code, f.name, f.dci, f.category_id, f.form, f.dosage, f.packaging_unit, f.manufacturer, f.country, f.purchase_price, f.sale_price, f.price_currency, f.min_stock, f.supplier_id, f.description, f.active, now, now);
+      .run(code, f.name, f.dci, f.category_id, f.form, f.dosage, f.packaging_unit, f.manufacturer, f.country, f.purchase_price, f.purchase_currency, f.purchase_price_fx, f.sale_price, f.price_currency, f.min_stock, f.supplier_id, f.description, f.active, now, now);
     const id = Number(info.lastInsertRowid);
     if (initial) {
       const b = db
@@ -234,8 +234,8 @@ router.put('/:id', requirePermission('products.manage'), (req, res) => {
   }
   db.prepare(
     `UPDATE products SET code = ?, name = ?, dci = ?, category_id = ?, form = ?, dosage = ?, packaging_unit = ?, manufacturer = ?, country = ?,
-       purchase_price = ?, sale_price = ?, price_currency = ?, min_stock = ?, supplier_id = ?, description = ?, active = ?, updated_at = ? WHERE id = ?`,
-  ).run(code, f.name, f.dci, f.category_id, f.form, f.dosage, f.packaging_unit, f.manufacturer, f.country, f.purchase_price, f.sale_price, f.price_currency, f.min_stock, f.supplier_id, f.description, f.active, nowLocal(), id);
+       purchase_price = ?, purchase_currency = ?, purchase_price_fx = ?, sale_price = ?, price_currency = ?, min_stock = ?, supplier_id = ?, description = ?, active = ?, updated_at = ? WHERE id = ?`,
+  ).run(code, f.name, f.dci, f.category_id, f.form, f.dosage, f.packaging_unit, f.manufacturer, f.country, f.purchase_price, f.purchase_currency, f.purchase_price_fx, f.sale_price, f.price_currency, f.min_stock, f.supplier_id, f.description, f.active, nowLocal(), id);
   logFromRequest(req, 'Produit modifié', 'Produits', 'product', id, { code, name: f.name, active: f.active });
   res.json({ ...f, id });
 });

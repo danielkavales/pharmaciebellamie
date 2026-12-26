@@ -319,7 +319,7 @@ export function receivePurchase(id: number, input: ReceiveInput, user: SessionUs
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const updPurchaseItem = db.prepare('UPDATE purchase_items SET quantity_received = quantity_received + ? WHERE id = ?');
-    const updProduct = db.prepare('UPDATE products SET purchase_price = ?, supplier_id = ?, updated_at = ? WHERE id = ?');
+    const updProduct = db.prepare("UPDATE products SET purchase_price = ?, purchase_currency = 'CDF', purchase_price_fx = 0, supplier_id = ?, updated_at = ? WHERE id = ?");
     const insMove = db.prepare(
       `INSERT INTO stock_movements (product_id, batch_id, type, quantity, unit_cost, reason, reference_type, reference_id, user_id, created_at)
        VALUES (?, ?, 'purchase', ?, ?, ?, 'purchase_receipt', ?, ?, ?)`,

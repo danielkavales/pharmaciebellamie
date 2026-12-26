@@ -56,6 +56,8 @@ function migrateColumns(db: DB): void {
   addIfMissing('products', 'price_currency', "TEXT NOT NULL DEFAULT 'CDF' CHECK (price_currency IN ('CDF','USD'))");
   addIfMissing('sale_items', 'price_currency', "TEXT NOT NULL DEFAULT 'CDF' CHECK (price_currency IN ('CDF','USD'))");
   addIfMissing('sale_items', 'unit_price_fx', 'INTEGER NOT NULL DEFAULT 0 CHECK (unit_price_fx >= 0)');
+  addIfMissing('products', 'purchase_currency', "TEXT NOT NULL DEFAULT 'CDF' CHECK (purchase_currency IN ('CDF','USD'))");
+  addIfMissing('products', 'purchase_price_fx', 'INTEGER NOT NULL DEFAULT 0 CHECK (purchase_price_fx >= 0)');
 }
 
 /** Retourne la connexion SQLite de la pharmacie courante (ou par défaut). */

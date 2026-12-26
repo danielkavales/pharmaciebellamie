@@ -130,7 +130,7 @@ router.post('/import', requirePermission('products.manage'), (req, res) => {
   );
   const updProduct = db.prepare(
     `UPDATE products SET name = ?, dci = ?, category_id = ?, form = ?, dosage = ?, packaging_unit = ?, manufacturer = ?, country = ?,
-       purchase_price = ?, sale_price = ?, min_stock = ?, supplier_id = ?, description = ?, active = ?, updated_at = ? WHERE id = ?`,
+       purchase_price = ?, purchase_currency = 'CDF', purchase_price_fx = 0, sale_price = ?, min_stock = ?, supplier_id = ?, description = ?, active = ?, updated_at = ? WHERE id = ?`,
   );
   const insBatch = db.prepare(
     `INSERT INTO product_batches (product_id, batch_number, manufacture_date, expiry_date, quantity_received, quantity_remaining, purchase_price, supplier_id, created_at)

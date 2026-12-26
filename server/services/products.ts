@@ -1,5 +1,6 @@
 import { getDb } from '../db/db';
 import { badRequest } from '../utils/errors';
+import { getSettingNumber } from './settings';
 
 export function normalizeText(input: unknown): string {
   return String(input ?? '')
@@ -32,6 +33,7 @@ export interface ProductFields {
   manufacturer?: string | null;
   country?: string | null;
   purchase_price?: number | string;
+  purchase_currency?: string | null;
   sale_price?: number | string;
   price_currency?: string | null;
   min_stock?: number | string;
@@ -51,7 +53,15 @@ export function validateProductPayload(body: ProductFields) {
   const name = String(body.name ?? '').trim();
   if (!name) throw badRequest('Le nom commercial du médicament est obligatoire.');
   if (name.length > 180) throw badRequest('Le nom commercial est trop long (180 caractères maximum).');
-  const purchasePrice = parseIntStrict(body.purchase_price ?? 0, "Le prix d'achat", 0);
+  const purchasePriceEntered = parseIntStrict(body.purchase_price ?? 0, "Le prix d'achat", 0);
+  const purchaseCurrency = String(body.purchase_currency ?? 'CDF').trim().toUpperCase() === 'USD' ? 'USD' : 'CDF';
+  let purchasePrice = purchasePriceEntered;
+  if (purchaseCurrency === 'USD' && purchasePriceEntered > 0) {
+    const rate = getSettingNumber('exchange_rate_usd', 2800);
+    if (!Number.isInteger(rate) || rate <= 0) throw badRequest('Taux de change USD invalide dans les paramètres.');
+    purchasePrice = Math.round(purchasePriceEntered * rate);
+  }
+  const purchasePriceFx = purchaseCurrency === 'USD' ? purchasePriceEntered : 0;
   const salePrice = parseIntStrict(body.sale_price ?? 0, 'Le prix de vente', 0);
   if (salePrice === 0 && purchasePrice > 0) throw badRequest('Le prix de vente doit être supérieur à 0.');
   const priceCurrency = String(body.price_currency ?? 'CDF').trim().toUpperCase() === 'USD' ? 'USD' : 'CDF';
@@ -79,6 +89,8 @@ export function validateProductPayload(body: ProductFields) {
     manufacturer: cleanOptional(body.manufacturer, 120),
     country: cleanOptional(body.country, 80),
     purchase_price: purchasePrice,
+    purchase_price_fx: purchasePriceFx,
+    purchase_currency: purchaseCurrency,
     sale_price: salePrice,
     price_currency: priceCurrency,
     min_stock: minStock,

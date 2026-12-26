@@ -370,7 +370,10 @@ export const EN_PAGES_2: Record<string, string> = {
   "Carte bancaire": "Bank card",
   "Avoir / Crédit": "Credit / Store credit",
   "Prix d’achat en CDF · prix de vente dans la devise indiquée": "Purchase price in CDF · sale price in the chosen currency",
+  "Prix d’achat et de vente dans la devise indiquée ; équivalent CDF affiché": "Purchase and sale price in the chosen currency; CDF equivalent shown",
   "Devise du prix de vente": "Sale price currency",
+  "Devise du prix d’achat": "Purchase price currency",
+  "Prix d’achat (USD) *": "Purchase price (USD) *",
   "Prix de vente (USD) *": "Sale price (USD) *",
   "au taux de": "at the rate of",
 };
