@@ -103,6 +103,11 @@ export function fmtMoneyCDF(n: any, currency: CurrencyCode = moneyCfg.currency):
 export const fmtCDF = (n: any) => fmtMoneyCDF(n);
 /** Montant équivalent dans l'autre devise (CDF <-> USD). */
 export const fmtAlt = (n: any) => fmtMoneyCDF(n, moneyCfg.currency === 'USD' ? 'CDF' : 'USD');
+/** Montant dans une devise précise, sans conversion : « 2 USD » ou « 5 600 CDF ». */
+export const fmtCur = (n: any, currency?: string | null) => `${fmtNum(n)} ${String(currency ?? '').toUpperCase() === 'USD' ? 'USD' : 'CDF'}`;
+/** Convertit un prix produit (CDF ou USD) en CDF au taux de change actuel. */
+export const toCDF = (n: any, currency?: string | null) =>
+  String(currency ?? '').toUpperCase() === 'USD' ? Math.round((Number(n) || 0) * moneyCfg.rate) : Math.round(Number(n) || 0);
 export const fmtQty = (n: any) => (Number.isFinite(Number(n)) ? Number(n).toLocaleString('fr-FR').replace(/[\u202F\u00A0]/g, ' ') : '-');
 export const fmtDate = (s?: string | null) => {
   if (!s) return '—';

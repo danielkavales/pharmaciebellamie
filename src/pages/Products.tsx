@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Download, Eye, FileSpreadsheet, FolderTree, Pencil, Plus, Power, Search, Trash2, Upload, AlertTriangle } from 'lucide-react';
-import { api, Badge, Confirm, Empty, errMsg, curCode, fmtCDF, fmtDate, fmtNum, Loader, Modal, openApiFile, PageHead, Spinner, useMoney, useAuth, useToast } from '../lib';
+import { api, Badge, Confirm, Empty, errMsg, fmtCDF, fmtDate, fmtNum, toCDF, Loader, Modal, openApiFile, PageHead, Spinner, useMoney, useAuth, useToast } from '../lib';
 import { tr } from '../i18n';
-const EMPTY_FORM: any = { name: '', code: '', dci: '', category_id: '', form: '', dosage: '', packaging_unit: '', manufacturer: '', country: '', purchase_price: '', sale_price: '', min_stock: '10', supplier_id: '', description: '', active: true, initial_batch: { batch_number: '', expiry_date: '', manufacture_date: '', quantity: '' } };
+const EMPTY_FORM: any = { name: '', code: '', dci: '', category_id: '', form: '', dosage: '', packaging_unit: '', manufacturer: '', country: '', purchase_price: '', sale_price: '', price_currency: 'CDF', min_stock: '10', supplier_id: '', description: '', active: true, initial_batch: { batch_number: '', expiry_date: '', manufacture_date: '', quantity: '' } };
 function parseCSV(text: string): Record<string, string>[] {
     const clean = text.replace(/^\uFEFF/, '');
     const rows: string[][] = [];
@@ -114,7 +114,7 @@ export default function Products() {
       </div>
 
       <div className="card overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-3 text-[12px] muted"><span><b style={{ color: 'var(--text)' }}>{items.length}</b> {tr("produit(s) affich\u00E9(s)")}</span><span>{tr("Les prix sont exprim\u00E9s en")} {curCode()}</span></div>
+        <div className="flex items-center justify-between px-5 py-3 text-[12px] muted"><span><b style={{ color: 'var(--text)' }}>{items.length}</b> {tr("produit(s) affich\u00E9(s)")}</span><span>{tr("Prix d’achat en CDF · prix de vente dans la devise indiquée")}</span></div>
         <div className="overflow-x-auto">
           <table className="table">
             <thead><tr><th>{tr("Produit")}</th><th>{tr("Cat\u00E9gorie")}</th><th>{tr("Forme / Dosage")}</th><th className="right">{tr("Prix achat")}</th><th className="right">{tr("Prix vente")}</th><th className="right">{tr("Stock vendable")}</th><th className="right">{tr("Seuil")}</th><th>{tr("Statut")}</th><th className="right">{tr("Actions")}</th></tr></thead>
@@ -124,7 +124,7 @@ export default function Products() {
                   <td className="text-[12px]">{p.category_name || <span className="muted">—</span>}</td>
                   <td className="text-[12px]">{[p.form, p.dosage].filter(Boolean).join(' · ') || '—'}<div className="muted text-[11px]">{p.packaging_unit || ''}</div></td>
                   <td className="num">{fmtNum(p.purchase_price)}</td>
-                  <td className="num font-bold">{fmtNum(p.sale_price)}</td>
+                  <td className="num font-bold">{fmtNum(p.sale_price)} {p.price_currency === 'USD' ? 'USD' : 'CDF'}{p.price_currency === 'USD' && <div className="muted text-[10.5px] font-normal">≈ {fmtCDF(toCDF(p.sale_price, 'USD'))}</div>}</td>
                   <td className="num"><span className={`badge ${p.stock_status === 'out' ? 'badge-red' : p.stock_status === 'low' ? 'badge-amber' : 'badge-green'}`}>{p.sellable} {p.quantity !== p.sellable ? <span className="opacity-70">{tr("(total")} {p.quantity})</span> : ''}</span></td>
                   <td className="num">{p.min_stock}</td>
                   <td>{p.active ? <Badge tone="green">{tr("Actif")}</Badge> : <Badge tone="slate">{tr("Inactif")}</Badge>}</td>
@@ -209,7 +209,7 @@ function ProductDetailModal({ saleId, onClose, onEdit, onChanged }: {
       {loading || !data ? <Loader /> : (<div className="space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <div className="rounded-xl p-3.5" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}><div className="kpi-label">{tr("Stock vendable")}</div><div className="text-[20px] font-extrabold mt-0.5">{p.sellable} <span className="text-[12px] muted font-semibold">{tr("/ total")} {p.quantity}</span></div><div className="mt-1">{p.stock_status === 'out' ? <Badge tone="red">{tr("Rupture")}</Badge> : p.stock_status === 'low' ? <Badge tone="amber">{tr("Stock faible")}</Badge> : <Badge tone="green">{tr("Disponible")}</Badge>}</div></div>
-            <div className="rounded-xl p-3.5" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}><div className="kpi-label">{tr("Prix d\u2019achat / vente")}</div><div className="text-[15px] font-extrabold mt-1.5 tabular-nums">{fmtCDF(p.purchase_price)}</div><div className="text-[13px] font-bold tabular-nums" style={{ color: 'var(--brand)' }}>{fmtCDF(p.sale_price)}</div><div className="muted text-[11px]">{tr("Marge :")} {fmtCDF(p.sale_price - p.purchase_price)} ({p.sale_price > 0 ? Math.round(((p.sale_price - p.purchase_price) / p.sale_price) * 100) : 0} %)</div></div>
+            <div className="rounded-xl p-3.5" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}><div className="kpi-label">{tr("Prix d\u2019achat / vente")}</div><div className="text-[15px] font-extrabold mt-1.5 tabular-nums">{fmtCDF(p.purchase_price)}</div><div className="text-[13px] font-bold tabular-nums" style={{ color: 'var(--brand)' }}>{p.price_currency === 'USD' ? `${fmtNum(p.sale_price)} USD ≈ ${fmtCDF(toCDF(p.sale_price, 'USD'))}` : fmtCDF(p.sale_price)}</div><div className="muted text-[11px]">{tr("Marge :")} {fmtCDF(toCDF(p.sale_price, p.price_currency) - p.purchase_price)} ({toCDF(p.sale_price, p.price_currency) > 0 ? Math.round(((toCDF(p.sale_price, p.price_currency) - p.purchase_price) / toCDF(p.sale_price, p.price_currency)) * 100) : 0} %)</div></div>
             <div className="rounded-xl p-3.5" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}><div className="kpi-label">{tr("Ventes cumul\u00E9es")}</div><div className="text-[20px] font-extrabold mt-0.5 tabular-nums">{fmtNum(data.stats.sold_qty)}</div><div className="muted text-[11px]">{tr("CA :")} {fmtCDF(data.stats.sold_revenue)}</div></div>
             <div className="rounded-xl p-3.5" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}><div className="kpi-label">{tr("Seuil minimal")}</div><div className="text-[20px] font-extrabold mt-0.5 tabular-nums">{p.min_stock}</div><div className="muted text-[11px]">{tr("Fournisseur :")} {p.supplier_name || '—'}</div></div>
           </div>
@@ -251,6 +251,7 @@ function ProductFormModal({ open, onClose, product, meta, onSaved }: {
     onSaved: () => void;
 }) {
     const toast = useToast();
+    const { rate } = useMoney();
     const [form, setForm] = useState<any>(EMPTY_FORM);
     const [busy, setBusy] = useState(false);
     const [dups, setDups] = useState<any[]>([]);
@@ -262,7 +263,7 @@ function ProductFormModal({ open, onClose, product, meta, onSaved }: {
         setDups([]);
         setDupConfirm(null);
         if (product?.id) {
-            setForm({ ...EMPTY_FORM, ...Object.fromEntries(Object.entries(product).filter(([k]) => k in EMPTY_FORM).map(([k, v]) => [k, v ?? ''])), active: !!product.active, purchase_price: String(product.purchase_price ?? ''), sale_price: String(product.sale_price ?? ''), min_stock: String(product.min_stock ?? '') });
+            setForm({ ...EMPTY_FORM, ...Object.fromEntries(Object.entries(product).filter(([k]) => k in EMPTY_FORM).map(([k, v]) => [k, v ?? ''])), active: !!product.active, purchase_price: String(product.purchase_price ?? ''), sale_price: String(product.sale_price ?? ''), price_currency: product.price_currency === 'USD' ? 'USD' : 'CDF', min_stock: String(product.min_stock ?? '') });
         }
         else
             setForm({ ...EMPTY_FORM });
@@ -293,12 +294,12 @@ function ProductFormModal({ open, onClose, product, meta, onSaved }: {
             toast(tr("Le prix de vente doit \u00EAtre sup\u00E9rieur \u00E0 0."), 'error');
             return;
         }
-        if (form.purchase_price !== '' && Number(form.purchase_price) > Number(form.sale_price))
+        if (form.purchase_price !== '' && toCDF(form.sale_price, form.price_currency) < Number(form.purchase_price))
             toast(tr("Attention : le prix de vente est inf\u00E9rieur au prix d\u2019achat."), 'info');
         const payload: any = {
             name: form.name, code: form.code, dci: form.dci, category_id: form.category_id || null, form: form.form, dosage: form.dosage,
             packaging_unit: form.packaging_unit, manufacturer: form.manufacturer, country: form.country,
-            purchase_price: Number(form.purchase_price || 0), sale_price: Number(form.sale_price), min_stock: Number(form.min_stock || 0),
+            purchase_price: Number(form.purchase_price || 0), sale_price: Number(form.sale_price), price_currency: form.price_currency === 'USD' ? 'USD' : 'CDF', min_stock: Number(form.min_stock || 0),
             supplier_id: form.supplier_id || null, description: form.description, active: form.active, allow_duplicate: allowDuplicate,
         };
         if (!isEdit)
@@ -337,7 +338,8 @@ function ProductFormModal({ open, onClose, product, meta, onSaved }: {
             <div><label className="label">{tr("Laboratoire fabricant")}</label><input className="input" list="labs-list" value={form.manufacturer} onChange={(e) => set('manufacturer', e.target.value)}/><datalist id="labs-list">{meta.manufacturers.map((m: string) => <option key={m} value={m}/>)}</datalist></div>
             <div><label className="label">{tr("Pays d\u2019origine")}</label><input className="input" value={form.country} onChange={(e) => set('country', e.target.value)} placeholder={tr("ex. RD Congo")}/></div>
             <div><label className="label">{tr("Prix d\u2019achat (CDF) *")}</label><input type="number" min={0} className="input" value={form.purchase_price} onChange={(e) => set('purchase_price', e.target.value)}/></div>
-            <div><label className="label">{tr("Prix de vente (CDF) *")}</label><input type="number" min={1} className="input" value={form.sale_price} onChange={(e) => set('sale_price', e.target.value)}/></div>
+            <div><label className="label">{tr("Devise du prix de vente")}</label><select className="select" value={form.price_currency} onChange={(e) => set('price_currency', e.target.value)}><option value="CDF">CDF (Franc congolais)</option><option value="USD">USD (Dollar américain)</option></select></div>
+            <div><label className="label">{form.price_currency === 'USD' ? tr("Prix de vente (USD) *") : tr("Prix de vente (CDF) *")}</label><input type="number" min={1} className="input" value={form.sale_price} onChange={(e) => set('sale_price', e.target.value)}/>{form.price_currency === 'USD' && form.sale_price !== '' && <div className="muted text-[11px] mt-1">≈ {fmtCDF(Math.round(Number(form.sale_price || 0) * rate))} {tr("au taux de")} {fmtNum(rate)} CDF/USD</div>}</div>
             <div><label className="label">{tr("Seuil minimal de stock")}</label><input type="number" min={0} className="input" value={form.min_stock} onChange={(e) => set('min_stock', e.target.value)}/></div>
             <div className="sm:col-span-2"><label className="label">{tr("Fournisseur habituel")}</label><select className="select" value={form.supplier_id} onChange={(e) => set('supplier_id', e.target.value)}><option value="">{tr("\u2014 Aucun \u2014")}</option>{meta.suppliers.filter((s: any) => s.active || String(s.id) === String(form.supplier_id)).map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
             {isEdit && <div className="flex items-end"><label className="flex items-center gap-2 text-[13px] font-semibold cursor-pointer pb-2.5"><input type="checkbox" checked={!!form.active} onChange={(e) => set('active', e.target.checked)} className="w-4 h-4 accent-[var(--brand)]"/> {tr("Produit actif (vendable)")}</label></div>}

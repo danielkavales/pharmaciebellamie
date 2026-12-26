@@ -33,6 +33,7 @@ export interface ProductFields {
   country?: string | null;
   purchase_price?: number | string;
   sale_price?: number | string;
+  price_currency?: string | null;
   min_stock?: number | string;
   supplier_id?: number | string | null;
   description?: string | null;
@@ -53,6 +54,7 @@ export function validateProductPayload(body: ProductFields) {
   const purchasePrice = parseIntStrict(body.purchase_price ?? 0, "Le prix d'achat", 0);
   const salePrice = parseIntStrict(body.sale_price ?? 0, 'Le prix de vente', 0);
   if (salePrice === 0 && purchasePrice > 0) throw badRequest('Le prix de vente doit être supérieur à 0.');
+  const priceCurrency = String(body.price_currency ?? 'CDF').trim().toUpperCase() === 'USD' ? 'USD' : 'CDF';
   const minStock = parseIntStrict(body.min_stock ?? 5, 'Le seuil minimal de stock', 0);
   const db = getDb();
   const categoryId =
@@ -78,6 +80,7 @@ export function validateProductPayload(body: ProductFields) {
     country: cleanOptional(body.country, 80),
     purchase_price: purchasePrice,
     sale_price: salePrice,
+    price_currency: priceCurrency,
     min_stock: minStock,
     supplier_id: supplierId,
     description: cleanOptional(body.description, 1500),

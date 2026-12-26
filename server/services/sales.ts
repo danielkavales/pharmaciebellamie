@@ -110,7 +110,9 @@ export function createSale(
     }
 
     // 2. Charger les produits et organiser les besoins par produit
-    const productStmt = db.prepare('SELECT id, name, sale_price, active FROM products WHERE id = ?');
+    const productStmt = db.prepare('SELECT id, name, sale_price, price_currency, active FROM products WHERE id = ?');
+    const exchangeRate = getSettingNumber('exchange_rate_usd', 2800);
+    if (!Number.isInteger(exchangeRate) || exchangeRate <= 0) throw conflict('Taux de change USD invalide dans les paramètres.');
     const batchStmt = db.prepare(
       `SELECT id, batch_number, expiry_date, quantity_remaining, purchase_price
        FROM product_batches
@@ -126,6 +128,8 @@ export function createSale(
       expiry_date: string;
       quantity: number;
       unit_price: number;
+      price_currency: 'CDF' | 'USD';
+      unit_price_fx: number;
       cost_unit: number;
       gross_total: number;
     }
@@ -134,11 +138,14 @@ export function createSale(
 
     for (const [productId, qty] of grouped) {
       const product = productStmt.get(productId) as
-        | { id: number; name: string; sale_price: number; active: number }
+        | { id: number; name: string; sale_price: number; price_currency: 'CDF' | 'USD'; active: number }
         | undefined;
       if (!product) throw notFound(`Produit #${productId} introuvable.`);
       if (!product.active) throw conflict(`Le produit « ${product.name} » est inactif et ne peut pas être vendu.`);
       if (!Number.isInteger(product.sale_price) || product.sale_price < 0) throw conflict(`Prix de vente invalide pour « ${product.name} ».`);
+      const currency: 'CDF' | 'USD' = product.price_currency === 'USD' ? 'USD' : 'CDF';
+      // Prix fixé en USD : converti en CDF au taux du jour pour la comptabilité et la caisse.
+      const unitPrice = currency === 'USD' ? product.sale_price * exchangeRate : product.sale_price;
 
       const batches = batchStmt.all(productId, today) as {
         id: number;
@@ -172,11 +179,13 @@ export function createSale(
           batch_number: b.batch_number,
           expiry_date: b.expiry_date,
           quantity: take,
-          unit_price: product.sale_price,
+          unit_price: unitPrice,
+          price_currency: currency,
+          unit_price_fx: product.sale_price,
           cost_unit: b.purchase_price,
-          gross_total: take * product.sale_price,
+          gross_total: take * unitPrice,
         });
-        subtotal += take * product.sale_price;
+        subtotal += take * unitPrice;
         remaining -= take;
       }
     }
@@ -323,8 +332,8 @@ export function createSale(
     let remainingGross = subtotal;
     const insertItem = db.prepare(
       `INSERT INTO sale_items (sale_id, product_id, product_name, batch_id, batch_number, expiry_date, quantity,
-         unit_price, cost_unit, gross_total, discount_share, line_total)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         unit_price, price_currency, unit_price_fx, cost_unit, gross_total, discount_share, line_total)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const decBatch = db.prepare('UPDATE product_batches SET quantity_remaining = quantity_remaining - ? WHERE id = ? AND quantity_remaining >= ?');
     const insertMovement = db.prepare(
@@ -346,6 +355,8 @@ export function createSale(
         a.expiry_date,
         a.quantity,
         a.unit_price,
+        a.price_currency,
+        a.unit_price_fx,
         a.cost_unit,
         a.gross_total,
         share,

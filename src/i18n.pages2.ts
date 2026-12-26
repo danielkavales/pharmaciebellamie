@@ -369,4 +369,8 @@ export const EN_PAGES_2: Record<string, string> = {
   "Virement bancaire": "Bank transfer",
   "Carte bancaire": "Bank card",
   "Avoir / Crédit": "Credit / Store credit",
+  "Prix d’achat en CDF · prix de vente dans la devise indiquée": "Purchase price in CDF · sale price in the chosen currency",
+  "Devise du prix de vente": "Sale price currency",
+  "Prix de vente (USD) *": "Sale price (USD) *",
+  "au taux de": "at the rate of",
 };

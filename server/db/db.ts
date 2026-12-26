@@ -42,8 +42,20 @@ function openForSlug(slug?: string): DB {
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
   db.exec(fs.readFileSync(schemaPath, 'utf8'));
+  migrateColumns(db);
   instances.set(key, db);
   return db;
+}
+
+/** Ajoute les colonnes manquantes sur les bases existantes (mises à jour). */
+function migrateColumns(db: DB): void {
+  const addIfMissing = (table: string, column: string, ddl: string) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+  };
+  addIfMissing('products', 'price_currency', "TEXT NOT NULL DEFAULT 'CDF' CHECK (price_currency IN ('CDF','USD'))");
+  addIfMissing('sale_items', 'price_currency', "TEXT NOT NULL DEFAULT 'CDF' CHECK (price_currency IN ('CDF','USD'))");
+  addIfMissing('sale_items', 'unit_price_fx', 'INTEGER NOT NULL DEFAULT 0 CHECK (unit_price_fx >= 0)');
 }
 
 /** Retourne la connexion SQLite de la pharmacie courante (ou par défaut). */

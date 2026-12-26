@@ -123,7 +123,7 @@ export function SaleDetailModal({ saleId, onClose, onChanged }: {
                           <td><div className="font-semibold">{it.product_name}</div>{it.returned_qty > 0 && <span className="badge badge-violet mt-1">{tr("Retourn\u00E9 :")} {it.returned_qty}</span>}</td>
                           <td className="text-[12px]"><span className="font-semibold">{it.batch_number || '—'}</span><div className="muted">{tr("Exp.")} {fmtDate(it.expiry_date)}</div></td>
                           <td className="num">{it.quantity}</td>
-                          <td className="num">{fmtNum(it.unit_price)}</td>
+                          <td className="num">{fmtNum(it.unit_price)}{it.price_currency === 'USD' && it.unit_price_fx > 0 && <div className="muted text-[10.5px] font-normal">({fmtNum(it.unit_price_fx)} USD)</div>}</td>
                           <td className="num">{it.discount_share > 0 ? `- ${fmtNum(it.discount_share)}` : '—'}</td>
                           <td className="num font-bold">{fmtNum(it.line_total)}</td>
                         </tr>))}
@@ -166,7 +166,7 @@ export function SaleDetailModal({ saleId, onClose, onChanged }: {
                           <td><div className="font-semibold">{it.product_name}</div><div className="muted text-[11px]">{tr("Lot")} {it.batch_number || '—'}</div></td>
                           <td className="num">{it.quantity}</td>
                           <td className="num">{it.returned_qty}</td>
-                          <td className="num">{fmtNum(it.unit_price)}</td>
+                          <td className="num">{fmtNum(it.unit_price)}{it.price_currency === 'USD' && it.unit_price_fx > 0 && <div className="muted text-[10.5px] font-normal">({fmtNum(it.unit_price_fx)} USD)</div>}</td>
                           <td><input type="number" min={0} max={it.returnable_qty} className="input !py-1.5" disabled={it.returnable_qty <= 0} value={retQty[it.id] ?? ''} placeholder="0" onChange={(e) => setRetQty((p) => ({ ...p, [it.id]: Math.max(0, Math.min(it.returnable_qty, Number(e.target.value) || 0)) }))}/></td>
                         </tr>))}
                     </tbody>

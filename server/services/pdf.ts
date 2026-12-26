@@ -149,6 +149,8 @@ export async function generateInvoiceA4Buffer(sale: SaleDetail): Promise<Buffer>
     expiry_date: string | null;
     quantity: number;
     unit_price: number;
+    price_currency: string | null;
+    unit_price_fx: number;
     discount_share: number;
     line_total: number;
   }[];
@@ -164,9 +166,14 @@ export async function generateInvoiceA4Buffer(sale: SaleDetail): Promise<Buffer>
     if (rowIndex % 2 === 1) doc.rect(left, y, contentW, rowH).fill('#F8FAF9');
     doc.fillColor(INK).font('Helvetica-Bold').fontSize(8.5).text(pdfSafe(it.product_name), cols[0].x, y + 6, { width: cols[0].w, lineBreak: false, ellipsis: true });
     doc.fillColor(MUTED).font('Helvetica').fontSize(7).text(pdfSafe(sub), cols[0].x, y + 17, { width: cols[0].w, lineBreak: false, ellipsis: true });
+    const inUsd = it.price_currency === 'USD' && it.unit_price_fx > 0;
     doc.fillColor(INK).font('Helvetica').fontSize(8.5);
     doc.text(String(it.quantity), cols[1].x, y + 10, { width: cols[1].w, align: 'center' });
-    doc.text(fmtNum(it.unit_price), cols[2].x, y + 10, { width: cols[2].w, align: 'right' });
+    doc.text(fmtNum(it.unit_price), cols[2].x, y + (inUsd ? 6 : 10), { width: cols[2].w, align: 'right' });
+    if (inUsd) {
+      doc.fillColor(MUTED).font('Helvetica').fontSize(6.8).text(`(${fmtNum(it.unit_price_fx)} USD)`, cols[2].x, y + 17, { width: cols[2].w, align: 'right' });
+      doc.fillColor(INK).font('Helvetica').fontSize(8.5);
+    }
     doc.fillColor(it.discount_share > 0 ? '#B91C1C' : MUTED).text(it.discount_share > 0 ? `- ${fmtNum(it.discount_share)}` : '-', cols[3].x, y + 10, { width: cols[3].w, align: 'right' });
     doc.fillColor(INK).font('Helvetica-Bold').text(fmtNum(it.line_total), cols[4].x, y + 10, { width: cols[4].w, align: 'right' });
     doc.moveTo(left, y + rowH).lineTo(right, y + rowH).lineWidth(0.5).strokeColor(BORDER).stroke();
@@ -242,6 +249,8 @@ export async function generateInvoiceThermalBuffer(sale: SaleDetail): Promise<Bu
     batch_number: string | null;
     quantity: number;
     unit_price: number;
+    price_currency: string | null;
+    unit_price_fx: number;
     line_total: number;
   }[];
   const pageW = 226.77; // 80 mm
@@ -285,7 +294,7 @@ export async function generateInvoiceThermalBuffer(sale: SaleDetail): Promise<Bu
     doc.fillColor(INK).font('Helvetica-Bold').fontSize(7.6).text(pdfSafe(it.product_name), margin, y, { width: w });
     y = doc.y + 1;
     doc.fillColor(MUTED).font('Helvetica').fontSize(7).text(
-      `${it.quantity} x ${fmtNum(it.unit_price)}${it.batch_number ? '  (Lot ' + pdfSafe(it.batch_number) + ')' : ''}`,
+      `${it.quantity} x ${fmtNum(it.unit_price)}${it.price_currency === 'USD' && it.unit_price_fx > 0 ? ` (${fmtNum(it.unit_price_fx)} USD)` : ''}${it.batch_number ? '  (Lot ' + pdfSafe(it.batch_number) + ')' : ''}`,
       margin,
       y,
       { width: w - 62 },

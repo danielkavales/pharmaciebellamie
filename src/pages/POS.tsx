@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Banknote, CheckCircle2, CreditCard, FileDown, Landmark, Minus, Plus, Printer, Search, ShoppingCart, Smartphone, Trash2, Wallet, X } from 'lucide-react';
-import { api, errMsg, fmtAlt, fmtCDF, fmtDate, fmtNum, Loader, Modal, openApiFile, PAYMENT_LABELS, Spinner, useAuth, useMoney, useToast } from '../lib';
+import { api, errMsg, fmtAlt, fmtCDF, fmtDate, fmtNum, toCDF, Loader, Modal, openApiFile, PAYMENT_LABELS, Spinner, useAuth, useMoney, useToast } from '../lib';
 import { tr } from '../i18n';
 
-interface CartLine { product_id: number; name: string; price: number; quantity: number; sellable: number; dosage?: string | null; form?: string | null; }
+interface CartLine { product_id: number; name: string; price: number; priceCdf: number; currency: 'CDF' | 'USD'; quantity: number; sellable: number; dosage?: string | null; form?: string | null; }
 
 const METHODS = [
   { key: 'cash', label: 'Espèces', icon: Banknote },
@@ -15,7 +15,7 @@ const METHODS = [
 
 export default function POS() {
   const { can } = useAuth();
-  useMoney(); // se met à jour quand la devise ou le taux change
+  const { rate } = useMoney(); // se met à jour quand la devise ou le taux change
   const toast = useToast();
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -70,7 +70,9 @@ export default function POS() {
       const currentQty = existing?.quantity ?? 0;
       if (currentQty + 1 > Number(p.sellable)) { toast(`${tr('Stock vendable insuffisant pour')} « ${p.name} » (${p.sellable} max).`, 'error'); return prev; }
       if (existing) return prev.map((l) => (l.product_id === p.id ? { ...l, quantity: l.quantity + 1 } : l));
-      return [...prev, { product_id: p.id, name: p.name, price: p.sale_price, quantity: 1, sellable: Number(p.sellable), dosage: p.dosage, form: p.form }];
+      const currency: 'CDF' | 'USD' = p.price_currency === 'USD' ? 'USD' : 'CDF';
+      const priceCdf = currency === 'USD' ? Math.round(Number(p.sale_price) * rate) : Number(p.sale_price);
+      return [...prev, { product_id: p.id, name: p.name, price: Number(p.sale_price), priceCdf, currency, quantity: 1, sellable: Number(p.sellable), dosage: p.dosage, form: p.form }];
     });
   };
   const changeQty = (id: number, delta: number) => {
@@ -83,7 +85,7 @@ export default function POS() {
   };
   const removeLine = (id: number) => setCart((prev) => prev.filter((l) => l.product_id !== id));
 
-  const subtotal = cart.reduce((s, l) => s + l.price * l.quantity, 0);
+  const subtotal = cart.reduce((s, l) => s + l.priceCdf * l.quantity, 0);
   const dv = Math.max(0, Math.round(Number(discountValue) || 0));
   const discountAmount = dv === 0 ? 0 : discountType === 'percent' ? Math.round((subtotal * Math.min(dv, 100)) / 100) : Math.min(subtotal, dv);
   const total = Math.max(0, subtotal - discountAmount);
@@ -195,7 +197,7 @@ export default function POS() {
                     <span className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style={{ background: 'var(--brand)', color: '#fff' }}><Plus size={15} /></span>
                   </div>
                   <div className="flex items-end justify-between mt-3 gap-2">
-                    <div><div className="font-extrabold text-[14.5px] tabular-nums" style={{ color: 'var(--brand-ink)' }}>{fmtCDF(p.sale_price)}</div><div className="muted text-[10.5px] mt-0.5">{tr('Exp. proche :')} {fmtDate(p.next_expiry)}</div></div>
+                    <div><div className="font-extrabold text-[14.5px] tabular-nums" style={{ color: 'var(--brand-ink)' }}>{p.price_currency === 'USD' ? `${fmtNum(p.sale_price)} USD` : fmtCDF(p.sale_price)}</div>{p.price_currency === 'USD' && <div className="muted text-[10.5px]">≈ {fmtCDF(toCDF(p.sale_price, 'USD'))}</div>}<div className="muted text-[10.5px] mt-0.5">{tr('Exp. proche :')} {fmtDate(p.next_expiry)}</div></div>
                     <div className="text-right">
                       <span className={`badge ${low ? 'badge-amber' : 'badge-green'}`}>{p.sellable} {tr('en stock')}</span>
                       {inCart > 0 && <div className="text-[10.5px] font-extrabold mt-1" style={{ color: 'var(--brand)' }}>{inCart} {tr('au panier')}</div>}
@@ -227,14 +229,14 @@ export default function POS() {
               <div key={l.product_id} className="px-4 py-3 border-b flex items-center gap-2.5" style={{ borderColor: 'var(--border)' }}>
                 <div className="min-w-0 flex-1">
                   <div className="font-bold text-[12.5px] truncate">{l.name}</div>
-                  <div className="muted text-[11px]">{fmtCDF(l.price)} / {tr('unité')}</div>
+                  <div className="muted text-[11px]">{l.currency === 'USD' ? `${fmtNum(l.price)} USD (≈ ${fmtCDF(l.priceCdf)})` : fmtCDF(l.price)} / {tr('unité')}</div>
                 </div>
                 <div className="flex items-center gap-1 rounded-lg border" style={{ borderColor: 'var(--border-strong)' }}>
                   <button className="w-7 h-7 flex items-center justify-center cursor-pointer hover:bg-[var(--surface-3)] rounded-l-lg" onClick={() => changeQty(l.product_id, -1)}><Minus size={13} /></button>
                   <span className="w-7 text-center text-[12.5px] font-extrabold tabular-nums">{l.quantity}</span>
                   <button className="w-7 h-7 flex items-center justify-center cursor-pointer hover:bg-[var(--surface-3)] rounded-r-lg" onClick={() => changeQty(l.product_id, 1)}><Plus size={13} /></button>
                 </div>
-                <div className="w-[78px] text-right font-extrabold text-[12.5px] tabular-nums">{fmtNum(l.price * l.quantity)}</div>
+                <div className="w-[78px] text-right font-extrabold text-[12.5px] tabular-nums">{fmtNum(l.priceCdf * l.quantity)}</div>
                 <button className="muted hover:text-[var(--red)] cursor-pointer" onClick={() => removeLine(l.product_id)} title={tr('Retirer')}><X size={15} /></button>
               </div>
             ))}
