@@ -49,19 +49,22 @@ export interface ProductFields {
   };
 }
 
+/** Convertit un prix d'achat saisi en USD vers son équivalent CDF au taux du jour. */
+function usdPurchaseToCdf(amount: number): number {
+  if (amount === 0) return 0;
+  const rate = getSettingNumber('exchange_rate_usd', 2800);
+  if (!Number.isInteger(rate) || rate <= 0) throw badRequest('Taux de change USD invalide dans les paramètres.');
+  return Math.round(amount * rate);
+}
+
 export function validateProductPayload(body: ProductFields) {
   const name = String(body.name ?? '').trim();
   if (!name) throw badRequest('Le nom commercial du médicament est obligatoire.');
   if (name.length > 180) throw badRequest('Le nom commercial est trop long (180 caractères maximum).');
-  const purchasePriceEntered = parseIntStrict(body.purchase_price ?? 0, "Le prix d'achat", 0);
+  const purchaseEntered = parseIntStrict(body.purchase_price ?? 0, "Le prix d'achat", 0);
   const purchaseCurrency = String(body.purchase_currency ?? 'CDF').trim().toUpperCase() === 'USD' ? 'USD' : 'CDF';
-  let purchasePrice = purchasePriceEntered;
-  if (purchaseCurrency === 'USD' && purchasePriceEntered > 0) {
-    const rate = getSettingNumber('exchange_rate_usd', 2800);
-    if (!Number.isInteger(rate) || rate <= 0) throw badRequest('Taux de change USD invalide dans les paramètres.');
-    purchasePrice = Math.round(purchasePriceEntered * rate);
-  }
-  const purchasePriceFx = purchaseCurrency === 'USD' ? purchasePriceEntered : 0;
+  const purchasePrice = purchaseCurrency === 'USD' ? usdPurchaseToCdf(purchaseEntered) : purchaseEntered;
+  const purchasePriceFx = purchaseCurrency === 'USD' ? purchaseEntered : 0;
   const salePrice = parseIntStrict(body.sale_price ?? 0, 'Le prix de vente', 0);
   if (salePrice === 0 && purchasePrice > 0) throw badRequest('Le prix de vente doit être supérieur à 0.');
   const priceCurrency = String(body.price_currency ?? 'CDF').trim().toUpperCase() === 'USD' ? 'USD' : 'CDF';

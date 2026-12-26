@@ -97,6 +97,13 @@ router.get('/template', requirePermission('products.view'), (_req, res) => {
   res.send('\uFEFF' + example);
 });
 
+/** Nombre entier d'un CSV : accepte les espaces de milliers et les décimales « ,00 » ou « .00 ». */
+function parseCsvInt(v: unknown, label: string, min = 0): number {
+  let s = typeof v === 'string' ? v.trim().replace(/[\s\u00A0\u202F]/g, '') : v;
+  if (typeof s === 'string' && /^[+-]?\d+[.,]0+$/.test(s)) s = s.replace(/[.,]0+$/, '');
+  return parseIntStrict(s, label, min);
+}
+
 function parseCsvDate(value: unknown): string | null {
   const s = String(value ?? '').trim();
   if (!s) return null;
@@ -128,6 +135,7 @@ router.post('/import', requirePermission('products.manage'), (req, res) => {
     `INSERT INTO products (code, name, dci, category_id, form, dosage, packaging_unit, manufacturer, country, purchase_price, sale_price, min_stock, supplier_id, description, active, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
+  // Le prix d'achat du CSV est en CDF : on remet le prix d'origine USD à zéro pour garder les deux valeurs cohérentes.
   const updProduct = db.prepare(
     `UPDATE products SET name = ?, dci = ?, category_id = ?, form = ?, dosage = ?, packaging_unit = ?, manufacturer = ?, country = ?,
        purchase_price = ?, purchase_currency = 'CDF', purchase_price_fx = 0, sale_price = ?, min_stock = ?, supplier_id = ?, description = ?, active = ?, updated_at = ? WHERE id = ?`,
@@ -141,18 +149,20 @@ router.post('/import', requirePermission('products.manage'), (req, res) => {
      VALUES (?, ?, 'initial', ?, ?, 'Import du catalogue', 'product', ?, ?, ?)`,
   );
 
-  const run = db.transaction(() => {
-    rows.forEach((raw: Record<string, unknown>, idx: number) => {
-      const line = idx + 2;
-      try {
-        const name = String(raw['nom'] ?? raw['name'] ?? '').trim();
+  // Une ligne = un point de sauvegarde : si une erreur survient en cours de ligne (lot, mouvement…),
+  // tout ce que la ligne avait écrit est annulé, pour ne jamais laisser un produit sans stock ni traçabilité.
+  const runRow = db.transaction((raw: Record<string, unknown>, idx: number): 'created' | 'updated' => {
+    {
+      let outcome: 'created' | 'updated' = 'created';
+      const name = String(raw['nom'] ?? raw['name'] ?? '').trim();
         if (!name) throw new Error('Le nom (nom) est obligatoire.');
+        if (name.length > 180) throw new Error('Le nom commercial est trop long (180 caractères maximum).');
         const dci = cleanOptional(raw['dci'], 160);
         const form = cleanOptional(raw['forme'], 80);
         const dosage = cleanOptional(raw['dosage'], 80);
-        const purchasePrice = parseIntStrict(raw['prix_achat'] ?? 0, "prix d'achat", 0);
-        const salePrice = parseIntStrict(raw['prix_vente'] ?? 0, 'prix de vente', 0);
-        const minStock = parseIntStrict(raw['seuil_min'] === '' || raw['seuil_min'] === undefined ? 5 : raw['seuil_min'], 'seuil minimal', 0);
+        const purchasePrice = parseCsvInt(raw['prix_achat'] ?? 0, "prix d'achat", 0);
+        const salePrice = parseCsvInt(raw['prix_vente'] ?? 0, 'prix de vente', 0);
+        const minStock = parseCsvInt(raw['seuil_min'] === '' || raw['seuil_min'] === undefined ? 5 : raw['seuil_min'], 'seuil minimal', 0);
         const active = !['non', 'no', 'false', '0', 'inactif'].includes(normalizeText(raw['actif'] ?? 'oui'));
 
         const categoryName = cleanOptional(raw['categorie'], 100);
@@ -184,15 +194,14 @@ router.post('/import', requirePermission('products.manage'), (req, res) => {
           if (!updateExisting) throw new Error(`Le produit avec le code ${code} existe déjà.`);
           updProduct.run(name, dci, categoryId, form, dosage, cleanOptional(raw['unite'], 60), cleanOptional(raw['laboratoire'], 120), cleanOptional(raw['pays'], 80), purchasePrice, salePrice, minStock, supplierId, cleanOptional(raw['description'], 1500), active ? 1 : 0, now, existing.id);
           productId = existing.id;
-          updated++;
+          outcome = 'updated';
         } else {
           const info = insProduct.run(code, name, dci, categoryId, form, dosage, cleanOptional(raw['unite'], 60), cleanOptional(raw['laboratoire'], 120), cleanOptional(raw['pays'], 80), purchasePrice, salePrice, minStock, supplierId, cleanOptional(raw['description'], 1500), active ? 1 : 0, now, now);
           productId = Number(info.lastInsertRowid);
-          created++;
         }
 
         const qtyRaw = raw['quantite_initiale'];
-        const qty = qtyRaw === '' || qtyRaw === undefined || qtyRaw === null ? 0 : parseIntStrict(qtyRaw, 'quantité initiale', 0);
+        const qty = qtyRaw === '' || qtyRaw === undefined || qtyRaw === null ? 0 : parseCsvInt(qtyRaw, 'quantité initiale', 0);
         if (qty > 0) {
           const lot = cleanOptional(raw['lot'], 60);
           const expiry = parseCsvDate(raw['date_expiration']);
@@ -201,16 +210,24 @@ router.post('/import', requirePermission('products.manage'), (req, res) => {
           if (!expiry || expiry === 'INVALID') throw new Error("Date d'expiration invalide (format JJ/MM/AAAA).");
           if (expiry < today) throw new Error("La date d'expiration du lot initial est déjà dépassée.");
           if (mfg === 'INVALID') throw new Error('Date de fabrication invalide (format JJ/MM/AAAA).');
+          if (mfg && mfg > expiry) throw new Error("La date de fabrication ne peut pas être postérieure à la date d'expiration.");
           const batchInfo = insBatch.run(productId, lot, mfg, expiry, qty, qty, purchasePrice, supplierId, now);
-          insMove.run(productId, Number(batchInfo.lastInsertRowid), qty, purchasePrice, 'product', productId, req.user?.id ?? null, now);
+          insMove.run(productId, Number(batchInfo.lastInsertRowid), qty, purchasePrice, productId, req.user?.id ?? null, now);
         }
-      } catch (err) {
-        skipped++;
-        errors.push({ row: line, message: err instanceof Error ? err.message : 'Erreur inconnue' });
-      }
-    });
+      return outcome;
+    }
   });
-  run();
+
+  for (let idx = 0; idx < rows.length; idx++) {
+    try {
+      const outcome = runRow(rows[idx] as Record<string, unknown>, idx);
+      if (outcome === 'updated') updated++;
+      else created++;
+    } catch (err) {
+      skipped++;
+      errors.push({ row: idx + 2, message: err instanceof Error ? err.message : 'Erreur inconnue' });
+    }
+  }
   logFromRequest(req, 'Import du catalogue', 'Produits', 'product', null, { created, updated, skipped, errors: errors.length });
   res.json({ created, updated, skipped, errors: errors.slice(0, 100) });
 });

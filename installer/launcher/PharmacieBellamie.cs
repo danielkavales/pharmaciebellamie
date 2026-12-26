@@ -38,7 +38,9 @@ static class Program
             if (l == "--no-browser") noBrowser = true;
         }
         port = demo ? 3002 : 3001;
-        mutexName = demo ? "PharmacieBellamieDemo" : "PharmacieBellamie";
+        // Verrou propre a chaque dossier d'installation : arreter, mettre a jour ou desinstaller
+        // une copie (test, autre dossier) n'arrete plus l'application installee ailleurs.
+        mutexName = (demo ? "PharmacieBellamieDemo-" : "PharmacieBellamie-") + AppHash(appDir);
         stopEventName = mutexName + "-Stop";
         logDir = Path.Combine(appDir, "logs");
         logFile = Path.Combine(logDir, demo ? "serveur-formation.log" : "serveur.log");
@@ -68,6 +70,18 @@ static class Program
             try { mutex.ReleaseMutex(); } catch { }
             try { mutex.Close(); } catch { }
         }
+    }
+
+    // Empreinte courte et stable du chemin d'installation (8 caracteres hexadecimaux).
+    static string AppHash(string dir)
+    {
+        string s = dir.TrimEnd('\\', '/').ToLowerInvariant();
+        byte[] h;
+        using (System.Security.Cryptography.SHA1 sha = System.Security.Cryptography.SHA1.Create())
+            h = sha.ComputeHash(Encoding.UTF8.GetBytes(s));
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 4; i++) sb.Append(h[i].ToString("x2"));
+        return sb.ToString();
     }
 
     // Demande l'arret de l'instance en cours et attend la liberation du verrou (max 10 s).

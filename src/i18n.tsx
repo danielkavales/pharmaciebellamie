@@ -3,6 +3,7 @@ import { EN_PAGES_1 } from './i18n.pages1';
 import { EN_PAGES_2 } from './i18n.pages2';
 import { EN_REPORTS } from './i18n.reports';
 import { EN_PERMISSIONS } from './i18n.permissions';
+import { EN_HELP } from './i18n.help';
 
 export type Lang = 'fr' | 'en';
 
@@ -421,4 +422,5 @@ export const EN: Record<string, string> = {
   ...EN_PAGES_2,
   ...EN_REPORTS,
   ...EN_PERMISSIONS,
+  ...EN_HELP,
 };

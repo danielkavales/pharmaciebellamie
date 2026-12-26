@@ -14,6 +14,7 @@ import Purchases, { SuppliersPage } from './pages/Purchases';
 import Cash from './pages/Cash';
 import Reports from './pages/Reports';
 import { SettingsPage, UsersPage } from './pages/Admin';
+import { AboutPage, HelpPage } from './pages/Help';
 
 function Splash() {
   return (
@@ -94,6 +95,8 @@ export default function App() {
                     <Route path="reports" element={<Guard perms={['reports.view']}><Reports /></Guard>} />
                     <Route path="users" element={<Guard perms={['users.manage', 'audit.view']} any><UsersPage /></Guard>} />
                     <Route path="settings" element={<Guard perms={['settings.manage', 'backup.manage']} any><SettingsPage /></Guard>} />
+                    <Route path="help" element={<HelpPage />} />
+                    <Route path="about" element={<AboutPage />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Route>
                 </Routes>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3, Bell, Building2, CheckCheck, Check, ChevronDown, FileText, KeyRound, LayoutDashboard, LogOut, Menu,
+  BarChart3, Bell, BookOpen, Building2, CheckCheck, Check, ChevronDown, FileText, Info, KeyRound, LayoutDashboard, LogOut, Menu,
   Package, Palette, Pill, Receipt, Search, Settings, ShoppingCart, Truck, Users, Wallet, X,
 } from 'lucide-react';
 import { api, Badge, errMsg, fmtCDF, fmtDate, fmtDateTime, LogoMark, Modal, Spinner, useAuth, useLicense, useMoney, useTheme, useToast, type ThemeName, type Tone } from './lib';
@@ -43,6 +43,13 @@ const NAV: { group: string; items: { to: string; label: string; icon: any; perms
     items: [
       { to: '/users', label: 'Utilisateurs & audit', icon: Users, perms: ['users.manage', 'audit.view'], any: true },
       { to: '/settings', label: 'Paramètres & sauvegardes', icon: Settings, perms: ['settings.manage', 'backup.manage'], any: true },
+    ],
+  },
+  {
+    group: 'Aide',
+    items: [
+      { to: '/help', label: 'Centre d’aide', icon: BookOpen, perms: [] },
+      { to: '/about', label: 'À propos', icon: Info, perms: [] },
     ],
   },
 ];

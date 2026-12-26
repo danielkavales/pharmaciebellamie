@@ -4,8 +4,22 @@ import { Download, Eye, FileSpreadsheet, FolderTree, Pencil, Plus, Power, Search
 import { api, Badge, Confirm, Empty, errMsg, fmtCDF, fmtDate, fmtNum, toCDF, Loader, Modal, openApiFile, PageHead, Spinner, useMoney, useAuth, useToast } from '../lib';
 import { tr } from '../i18n';
 const EMPTY_FORM: any = { name: '', code: '', dci: '', category_id: '', form: '', dosage: '', packaging_unit: '', manufacturer: '', country: '', purchase_price: '', purchase_currency: 'CDF', sale_price: '', price_currency: 'CDF', min_stock: '10', supplier_id: '', description: '', active: true, initial_batch: { batch_number: '', expiry_date: '', manufacture_date: '', quantity: '' } };
-function parseCSV(text: string): Record<string, string>[] {
+// Lit un fichier CSV (séparateur point-virgule, tabulation ou virgule, détecté sur l'en-tête).
+// Retourne { rows } ou { rows: [], error } : 'empty' = aucune ligne de données, 'header' = colonne nom absente.
+function parseCSV(text: string): { rows: Record<string, string>[]; error?: 'empty' | 'header' } {
     const clean = text.replace(/^\uFEFF/, '');
+    const firstLine = clean.split(/\r?\n/).find((l) => l.trim() !== '') ?? '';
+    const countOutsideQuotes = (line: string, ch: string) => {
+        let n = 0, q = false;
+        for (const c of line) {
+            if (c === '"')
+                q = !q;
+            else if (!q && c === ch)
+                n++;
+        }
+        return n;
+    };
+    const delimiter = [';', '\t', ','].reduce((best, d) => (countOutsideQuotes(firstLine, d) > countOutsideQuotes(firstLine, best) ? d : best), ';');
     const rows: string[][] = [];
     let row: string[] = [];
     let cell = '';
@@ -24,7 +38,7 @@ function parseCSV(text: string): Record<string, string>[] {
         }
         else if (c === '"')
             inQ = true;
-        else if (c === ';') {
+        else if (c === delimiter) {
             row.push(cell);
             cell = '';
         }
@@ -42,10 +56,14 @@ function parseCSV(text: string): Record<string, string>[] {
         rows.push(row);
     }
     const nonEmpty = rows.filter((r) => r.some((x) => x.trim() !== ''));
-    if (nonEmpty.length < 2)
-        return [];
+    if (!nonEmpty.length)
+        return { rows: [], error: 'empty' };
     const headers = nonEmpty[0].map((h) => h.trim().toLowerCase());
-    return nonEmpty.slice(1).map((r) => { const o: Record<string, string> = {}; headers.forEach((h, i) => { o[h] = (r[i] ?? '').trim(); }); return o; });
+    if (!headers.includes('nom') && !headers.includes('name'))
+        return { rows: [], error: 'header' };
+    if (nonEmpty.length < 2)
+        return { rows: [], error: 'empty' };
+    return { rows: nonEmpty.slice(1).map((r) => { const o: Record<string, string> = {}; headers.forEach((h, i) => { o[h] = (r[i] ?? '').trim(); }); return o; }) };
 }
 export default function Products() {
     useMoney(); // se met à jour quand la devise ou le taux change
@@ -144,7 +162,7 @@ export default function Products() {
       <ProductDetailModal saleId={openId} onClose={closeDetail} onEdit={(p) => { closeDetail(); openEdit(p); }} onChanged={load}/>
       <ProductFormModal open={formOpen} onClose={() => setFormOpen(false)} product={editing} meta={meta} onSaved={() => { setFormOpen(false); load(); loadMeta(); }}/>
       <CategoriesModal open={catsOpen} onClose={() => { setCatsOpen(false); loadMeta(); load(); }}/>
-      <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onDone={() => { setImportOpen(false); load(); loadMeta(); }}/>
+      <ImportModal open={importOpen} onClose={() => { setImportOpen(false); load(); loadMeta(); }} onDone={() => { load(); loadMeta(); }}/>
     </div>);
 }
 // ============================ DÉTAIL PRODUIT =========================
@@ -284,6 +302,17 @@ function ProductFormModal({ open, onClose, product, meta, onSaved }: {
         return () => clearTimeout(t);
     }, [open, form.name, form.dci, form.dosage, form.form, product?.id]);
     const set = (k: string, v: any) => setForm((f: any) => ({ ...f, [k]: v }));
+    // Change la devise du prix d'achat en convertissant le montant saisi au taux du jour,
+    // pour ne pas enregistrer par erreur un montant USD comme un montant CDF.
+    const setPurchaseCurrency = (cur: 'CDF' | 'USD') => setForm((f: any) => {
+        if (f.purchase_currency === cur)
+            return f;
+        const n = Number(f.purchase_price);
+        if (f.purchase_price === '' || !Number.isFinite(n))
+            return { ...f, purchase_currency: cur };
+        const cdf = toCDF(n, f.purchase_currency);
+        return { ...f, purchase_currency: cur, purchase_price: String(cur === 'USD' ? Math.round(cdf / rate) : cdf) };
+    });
     const setB = (k: string, v: any) => setForm((f: any) => ({ ...f, initial_batch: { ...f.initial_batch, [k]: v } }));
     const save = async (allowDuplicate = false) => {
         if (!form.name.trim()) {
@@ -338,7 +367,7 @@ function ProductFormModal({ open, onClose, product, meta, onSaved }: {
             <div><label className="label">{tr("Laboratoire fabricant")}</label><input className="input" list="labs-list" value={form.manufacturer} onChange={(e) => set('manufacturer', e.target.value)}/><datalist id="labs-list">{meta.manufacturers.map((m: string) => <option key={m} value={m}/>)}</datalist></div>
             <div><label className="label">{tr("Pays d\u2019origine")}</label><input className="input" value={form.country} onChange={(e) => set('country', e.target.value)} placeholder={tr("ex. RD Congo")}/></div>
             <div><label className="label">{form.purchase_currency === 'USD' ? tr("Prix d\u2019achat (USD) *") : tr("Prix d\u2019achat (CDF) *")}</label><input type="number" min={0} className="input" value={form.purchase_price} onChange={(e) => set('purchase_price', e.target.value)}/>{form.purchase_currency === 'USD' && form.purchase_price !== '' && <div className="muted text-[11px] mt-1">≈ {fmtCDF(Math.round(Number(form.purchase_price || 0) * rate))} {tr("au taux de")} {fmtNum(rate)} CDF/USD</div>}</div>
-            <div><label className="label">{tr("Devise du prix d\u2019achat")}</label><select className="select" value={form.purchase_currency} onChange={(e) => set('purchase_currency', e.target.value)}><option value="CDF">CDF (Franc congolais)</option><option value="USD">USD (Dollar américain)</option></select></div>
+            <div><label className="label">{tr("Devise du prix d\u2019achat")}</label><select className="select" value={form.purchase_currency} onChange={(e) => setPurchaseCurrency(e.target.value as 'CDF' | 'USD')}><option value="CDF">CDF (Franc congolais)</option><option value="USD">USD (Dollar américain)</option></select></div>
             <div><label className="label">{tr("Devise du prix de vente")}</label><select className="select" value={form.price_currency} onChange={(e) => set('price_currency', e.target.value)}><option value="CDF">CDF (Franc congolais)</option><option value="USD">USD (Dollar américain)</option></select></div>
             <div><label className="label">{form.price_currency === 'USD' ? tr("Prix de vente (USD) *") : tr("Prix de vente (CDF) *")}</label><input type="number" min={1} className="input" value={form.sale_price} onChange={(e) => set('sale_price', e.target.value)}/>{form.price_currency === 'USD' && form.sale_price !== '' && <div className="muted text-[11px] mt-1">≈ {fmtCDF(Math.round(Number(form.sale_price || 0) * rate))} {tr("au taux de")} {fmtNum(rate)} CDF/USD</div>}</div>
             <div><label className="label">{tr("Seuil minimal de stock")}</label><input type="number" min={0} className="input" value={form.min_stock} onChange={(e) => set('min_stock', e.target.value)}/></div>
@@ -447,13 +476,23 @@ function ImportModal({ open, onClose, onDone }: {
             toast(tr("Choisissez un fichier CSV (.csv)."), 'error');
             return;
         }
-        const text = await f.text();
+        // Excel enregistre souvent les CSV en Windows-1252 : si le texte UTF-8 contient des caractères invalides, on relit en Windows-1252.
+        const buf = await f.arrayBuffer();
+        let text = new TextDecoder('utf-8').decode(buf);
+        if (text.includes('\uFFFD')) {
+            try { text = new TextDecoder('windows-1252').decode(buf); } catch { /* garde le texte UTF-8 */ }
+        }
         const parsed = parseCSV(text);
-        setRows(parsed);
         setFileName(f.name);
         setResult(null);
-        if (!parsed.length)
-            toast(tr("Aucune ligne de donn\u00E9es d\u00E9tect\u00E9e. V\u00E9rifiez le s\u00E9parateur (;) et l\u2019en-t\u00EAte."), 'error');
+        if (parsed.rows.length > 5000) {
+            setRows([]);
+            toast(tr("Le fichier contient plus de 5 000 lignes. D\u00E9coupez-le en plusieurs fichiers."), 'error');
+            return;
+        }
+        setRows(parsed.rows);
+        if (!parsed.rows.length)
+            toast(tr(parsed.error === 'header' ? "Colonne \u00AB nom \u00BB introuvable. La premi\u00E8re ligne doit contenir les en-t\u00EAtes (code;nom;...)." : "Aucune ligne de donn\u00E9es d\u00E9tect\u00E9e. V\u00E9rifiez la premi\u00E8re ligne (en-t\u00EAte) et le s\u00E9parateur (point-virgule ou virgule)."), 'error');
     };
     const run = async () => {
         if (!rows.length) {
@@ -465,6 +504,7 @@ function ImportModal({ open, onClose, onDone }: {
             const r = await api.post('/products/import', { rows, update_existing: updateExisting });
             setResult(r);
             toast(`${tr('Import terminé :')} ${r.created} ${tr('créé(s)')}, ${r.updated} ${tr('mis à jour')}, ${r.skipped} ${tr('ignoré(s)')}.`, r.skipped ? 'info' : 'success');
+            // Le rapport reste affiché dans la fenêtre ; la liste des produits est actualisée derrière.
             if (r.created || r.updated)
                 onDone();
         }
@@ -475,13 +515,13 @@ function ImportModal({ open, onClose, onDone }: {
             setBusy(false);
         }
     };
-    return (<Modal open={open} onClose={onClose} title={tr("Importer le catalogue (CSV)")} subtitle={tr("Fichier s\u00E9par\u00E9 par des points-virgules, encodage UTF-8, une ligne d\u2019en-t\u00EAte.")} width={640} footer={<><button className="btn btn-secondary" onClick={() => openApiFile('/products/template', {}, false)}><Download size={15}/> {tr("T\u00E9l\u00E9charger le mod\u00E8le")}</button><span className="flex-1"/><button className="btn btn-secondary" onClick={onClose} disabled={busy}>{tr("Fermer")}</button><button className="btn btn-primary" onClick={run} disabled={busy || !rows.length}>{busy && <Spinner size={15}/>} {tr("Importer")} {rows.length ? `${rows.length} ${tr('ligne(s)')}` : ''}</button></>}>
+    return (<Modal open={open} onClose={onClose} title={tr("Importer le catalogue (CSV)")} subtitle={tr("Fichier CSV (point-virgule ou virgule, Excel ou UTF-8), une ligne d\u2019en-t\u00EAte.")} width={640} footer={<><button className="btn btn-secondary" onClick={() => openApiFile('/products/template', {}, false)}><Download size={15}/> {tr("T\u00E9l\u00E9charger le mod\u00E8le")}</button><span className="flex-1"/><button className="btn btn-secondary" onClick={onClose} disabled={busy}>{tr("Fermer")}</button><button className="btn btn-primary" onClick={run} disabled={busy || !rows.length}>{busy && <Spinner size={15}/>} {tr("Importer")} {rows.length ? `${rows.length} ${tr('ligne(s)')}` : ''}</button></>}>
       <div className="space-y-4">
         <div className="rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer hover:border-[var(--brand)] transition" style={{ borderColor: 'var(--border-strong)' }} onClick={() => fileRef.current?.click()}>
           <Upload size={24} className="mx-auto muted"/>
           <div className="font-bold text-[13.5px] mt-2">{fileName || tr("Cliquez pour choisir un fichier CSV")}</div>
           <div className="muted text-[11.5px] mt-1">{rows.length ? `${rows.length} ${tr('ligne(s) prête(s) à importer')}` : tr("Colonnes : code;nom;dci;categorie;forme;dosage;unite;laboratoire;pays;prix_achat;prix_vente;seuil_min;fournisseur;description;actif;quantite_initiale;lot;date_expiration;date_fabrication")}</div>
-          <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => onFile(e.target.files?.[0] ?? null)}/>
+          <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ''; onFile(f); }}/>
         </div>
         <label className="flex items-start gap-2.5 text-[12.5px] cursor-pointer"><input type="checkbox" className="mt-0.5 w-4 h-4 accent-[var(--brand)]" checked={updateExisting} onChange={(e) => setUpdateExisting(e.target.checked)}/><span><b>{tr("Mettre \u00E0 jour les produits existants")}</b> {tr("(m\u00EAme code ou doublon probable : nom identique, ou m\u00EAme DCI + dosage + forme). Sinon, les doublons sont ignor\u00E9s et signal\u00E9s.")}</span></label>
         {result && (<div className="rounded-xl p-4 text-[12.5px]" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
