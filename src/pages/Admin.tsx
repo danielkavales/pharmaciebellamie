@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Activity, DatabaseBackup, Download, HardDriveDownload, History, KeyRound, Pencil, Plus, RefreshCw, RotateCcw, Save, ShieldCheck, UserCheck, UserX, Users as UsersIcon } from 'lucide-react';
-import { api, Badge, Confirm, Empty, errMsg, fmtBytes, fmtDate, fmtDateTime, fmtNum, Loader, Modal, openApiFile, PageHead, Pagination, Spinner, useAuth, useMoney, useToast } from '../lib';
+import { api, Badge, Confirm, Empty, errMsg, fmtBytes, fmtDate, fmtDateTime, fmtNum, Loader, Modal, openApiFile, PageHead, Pagination, Spinner, useAuth, useLicense, useMoney, useToast } from '../lib';
 import { tr, useLang } from '../i18n';
 // ============================ UTILISATEURS & AUDIT ===================
 export function UsersPage() {
@@ -374,6 +374,7 @@ export function SettingsPage() {
                 })}
                 </div>
               </div>))}
+            <LicenseCard />
             <div className="card card-pad">
               <h3 className="m-0 mb-4 text-[15px] font-extrabold">{tr('Langue de l’interface')}</h3>
               <div className="max-w-xs">
@@ -390,6 +391,68 @@ export function SettingsPage() {
       {tab === 'backups' && canBackup && <BackupsPanel />}
     </div>);
 }
+function LicenseCard() {
+    const toast = useToast();
+    const { can } = useAuth();
+    const { license, refresh } = useLicense();
+    const editable = can('settings.manage');
+    const [key, setKey] = useState('');
+    const [busy, setBusy] = useState(false);
+    const activate = async () => {
+        if (!key.trim()) {
+            toast(tr('La clé de licence est obligatoire.'), 'error');
+            return;
+        }
+        setBusy(true);
+        try {
+            await api.post('/license', { key: key.trim() });
+            setKey('');
+            await refresh();
+            toast(tr('Clé de licence activée.'));
+        }
+        catch (e) {
+            toast(errMsg(e), 'error');
+        }
+        finally {
+            setBusy(false);
+        }
+    };
+    return (<div className="card card-pad">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <h3 className="m-0 text-[15px] font-extrabold">{tr('Licence du produit')}</h3>
+        {license && (license.status === 'licensed' ? <Badge tone="green">{tr('Licence active')}</Badge> : license.status === 'trial' ? <Badge tone="amber">{tr('Essai gratuit')}</Badge> : <Badge tone="red">{tr('Essai terminé')}</Badge>)}
+      </div>
+      {license && (<div className="grid sm:grid-cols-2 gap-3 mb-4 text-[13px]">
+          {license.status === 'licensed' && (<div>
+              <div className="muted text-[11.5px] font-bold uppercase tracking-wide">{tr(license.perpetual ? 'Licence perpétuelle' : 'Licence valable jusqu’au')}</div>
+              <div className="font-extrabold mt-0.5">{license.perpetual ? '—' : fmtDate(license.expires_at)}</div>
+            </div>)}
+          {license.status === 'trial' && (<>
+              <div>
+                <div className="muted text-[11.5px] font-bold uppercase tracking-wide">{tr('Jours restants')}</div>
+                <div className="font-extrabold mt-0.5">{license.days_left} / {license.trial_days}</div>
+              </div>
+              <div>
+                <div className="muted text-[11.5px] font-bold uppercase tracking-wide">{tr('Fin de la période d’essai')}</div>
+                <div className="font-extrabold mt-0.5">{fmtDate(license.trial_ends_at)}</div>
+              </div>
+            </>)}
+          {license.status === 'expired' && (<div>
+              <div className="muted text-[11.5px] font-bold uppercase tracking-wide">{tr('Fin de la période d’essai')}</div>
+              <div className="font-extrabold mt-0.5">{fmtDate(license.trial_ends_at)}</div>
+            </div>)}
+        </div>)}
+      {editable && (<div className="flex flex-wrap items-end gap-2">
+          <div className="flex-1 min-w-[240px]">
+            <label className="label">{tr('Clé de licence')}</label>
+            <input className="input font-mono" value={key} onChange={(e) => setKey(e.target.value)} placeholder="PB-XXXX-XXXX-XXXX-XXXX"/>
+          </div>
+          <button className="btn btn-primary" onClick={activate} disabled={busy}>{busy ? <Spinner size={15}/> : <KeyRound size={16}/>} {tr('Activer la licence')}</button>
+        </div>)}
+      <div className="muted text-[11.5px] mt-2.5">{tr('Entrez votre clé de licence pour activer le produit.')} {tr('La licence est enregistrée dans le dossier de données de l’application et reste valable après une mise à jour.')}</div>
+    </div>);
+}
+
 function BackupsPanel() {
     const toast = useToast();
     const [items, setItems] = useState<any[]>([]);

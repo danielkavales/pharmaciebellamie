@@ -19,6 +19,8 @@ import financeRouter from './routes/finance';
 import usersRouter, { auditRouter } from './routes/users';
 import { backupsRouter, notificationsRouter, searchRouter, settingsRouter } from './routes/system';
 import tenantsRouter from './routes/tenants';
+import licenseRouter from './routes/license';
+import { licenseGate } from './middleware/license';
 
 export function createApp() {
   const app = express();
@@ -40,6 +42,12 @@ export function createApp() {
   app.use('/api/auth', authRouter);
   // Pharmacies (multi-tenant, public pour l'inscription)
   app.use('/api/tenants', tenantsRouter);
+
+  // Licence du produit : accessible connecté, même essai terminé (pour saisir la clé)
+  app.use('/api/license', licenseRouter);
+
+  // Tant que l'essai de 30 jours est terminé sans licence valide, les routes métier sont bloquées.
+  app.use('/api', licenseGate);
 
   // Routes protégées
   app.use('/api/dashboard', requireAuth, dashboardRouter);

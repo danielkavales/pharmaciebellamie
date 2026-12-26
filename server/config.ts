@@ -37,6 +37,14 @@ export function ensureDataDirs(tenantSlug?: string) {
   }
 }
 
+/**
+ * Création de nouvelles pharmacies (multi-tenant). Désactivée par défaut dans la version
+ * hors ligne : le code reste en place pour la future version à héberger.
+ * Activer avec PB_ALLOW_REGISTRATION=1.
+ */
+export const TENANT_REGISTRATION_ENABLED =
+  process.env.PB_ALLOW_REGISTRATION === '1' || process.env.PB_ALLOW_REGISTRATION === 'true';
+
 export const IS_TEST = process.env.NODE_ENV === 'test';
 const parsedPort = Number(process.env.PORT);
 export const PORT = Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort < 65536 ? parsedPort : 3001;

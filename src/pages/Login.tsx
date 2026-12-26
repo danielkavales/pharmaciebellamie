@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, BarChart3, Eye, EyeOff, Lock, PackageCheck, ShieldCheck, User } from 'lucide-react';
-import { errMsg, LogoMark, Spinner, useAuth, useToast } from '../lib';
+import { api, errMsg, LogoMark, Spinner, useAuth, useToast } from '../lib';
 import { tr, useLang } from '../i18n';
 
 const DEMO = [
@@ -24,6 +24,14 @@ export default function Login() {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [regEnabled, setRegEnabled] = useState(false);
+
+  // La création de pharmacie est désactivée dans la version hors ligne.
+  useEffect(() => {
+    api.get('/tenants/config')
+      .then((r) => setRegEnabled(!!r.registration_enabled))
+      .catch(() => setRegEnabled(false));
+  }, []);
 
   const submit = async (e?: React.FormEvent, u = username, p = password) => {
     e?.preventDefault();
@@ -144,7 +152,7 @@ export default function Login() {
               ))}
             </div>
             <p className="muted text-[11px] mt-3 leading-snug">{tr('Comptes créés pour la démonstration. Modifiez les mots de passe après la première connexion.')}</p>
-            <p className="muted text-[11px] mt-2 text-center">{tr('Nouvelle pharmacie ?')} <a href="/register" className="font-bold" style={{ color: 'var(--brand)' }}>{tr('Creer un compte pharmacie')}</a></p>
+            {regEnabled && <p className="muted text-[11px] mt-2 text-center">{tr('Nouvelle pharmacie ?')} <a href="/register" className="font-bold" style={{ color: 'var(--brand)' }}>{tr('Creer un compte pharmacie')}</a></p>}
           </div>
           <p className="muted text-[11px] text-center mt-5">{tr('Fuseau horaire : Africa/Kinshasa · Devise : Franc congolais (CDF) · Dates : JJ/MM/AAAA')}</p>
         </div>

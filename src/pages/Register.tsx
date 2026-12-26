@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Building2, Lock, User } from 'lucide-react';
 import { api, errMsg, LogoMark, Spinner, useToast } from '../lib';
@@ -15,6 +15,14 @@ export default function Register() {
   const [adminName, setAdminName] = useState('Administrateur');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // La création de pharmacie est désactivée dans la version hors ligne (code conservé pour la version hébergée).
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    api.get('/tenants/config')
+      .then((r) => setEnabled(!!r.registration_enabled))
+      .catch(() => setEnabled(false));
+  }, []);
 
   const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -41,6 +49,27 @@ export default function Register() {
       setBusy(false);
     }
   };
+
+  if (enabled === false) {
+    return (
+      <div className="min-h-screen grid place-items-center p-5" style={{ background: 'var(--bg)' }}>
+        <div className="w-full max-w-[460px]">
+          <div className="flex items-center gap-3 mb-6 justify-center">
+            <LogoMark size={42} />
+            <div className="leading-tight text-left">
+              <div className="font-extrabold tracking-[0.05em] text-[16px]">PHARMACIE BELLAMIE</div>
+              <div className="muted text-[11px] font-semibold uppercase tracking-[0.16em]">{tr('Nouvelle pharmacie')}</div>
+            </div>
+          </div>
+          <div className="card card-pad !p-7 text-center">
+            <h2 className="text-[20px] font-extrabold tracking-tight mt-0 mb-2">{tr('Création de pharmacie désactivée')}</h2>
+            <p className="muted text-[13px] mb-5">{tr('La création de nouvelles pharmacies sera disponible dans la version à héberger. Connectez-vous à la pharmacie déjà installée.')}</p>
+            <Link to="/login" className="btn btn-primary w-full !py-3 !text-[14px]">{tr('Retour à la connexion')}</Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen grid place-items-center p-5" style={{ background: 'var(--bg)' }}>

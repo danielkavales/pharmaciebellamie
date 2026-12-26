@@ -1,6 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
-import { AuthProvider, Loader, LogoMark, MoneyProvider, ThemeProvider, ToastProvider, useAuth } from './lib';
+import { AuthProvider, LicenseProvider, Loader, LogoMark, MoneyProvider, ThemeProvider, ToastProvider, useAuth } from './lib';
 import { tr, useLang } from './i18n';
 import Layout from './Layout';
 import Login from './pages/Login';
@@ -75,6 +75,7 @@ export default function App() {
     <ThemeProvider>
         <ToastProvider>
           <AuthProvider>
+            <LicenseProvider>
             <MoneyProvider>
               <BrowserRouter>
                 <Routes>
@@ -98,6 +99,7 @@ export default function App() {
                 </Routes>
               </BrowserRouter>
             </MoneyProvider>
+            </LicenseProvider>
           </AuthProvider>
         </ToastProvider>
       </ThemeProvider>

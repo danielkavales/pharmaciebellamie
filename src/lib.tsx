@@ -199,6 +199,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+// ============================ LICENCE (CONTEXTE) ======================
+export interface LicenseStatus {
+  status: 'licensed' | 'trial' | 'expired';
+  licensed: boolean;
+  trial_days: number;
+  trial_started_at: string;
+  trial_ends_at: string;
+  days_left: number;
+  perpetual: boolean;
+  expires_at: string | null;
+}
+const LicenseContext = createContext<{ license: LicenseStatus | null; refresh: () => Promise<void> }>({ license: null, refresh: async () => {} });
+export const useLicense = () => useContext(LicenseContext);
+export function LicenseProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  const [license, setLicense] = useState<LicenseStatus | null>(null);
+  const refresh = useCallback(async () => {
+    try {
+      const res = await api.get('/license');
+      setLicense(res.license);
+    } catch { /* garde l'état actuel */ }
+  }, []);
+  useEffect(() => { if (user) refresh(); else setLicense(null); }, [user?.id, refresh]);
+  const value = useMemo(() => ({ license, refresh }), [license, refresh]);
+  return <LicenseContext.Provider value={value}>{children}</LicenseContext.Provider>;
+}
+
 // ============================ DEVISE (CONTEXTE) =======================
 export function MoneyProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();

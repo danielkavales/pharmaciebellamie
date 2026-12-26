@@ -4,7 +4,7 @@ import {
   BarChart3, Bell, Building2, CheckCheck, Check, ChevronDown, FileText, KeyRound, LayoutDashboard, LogOut, Menu,
   Package, Palette, Pill, Receipt, Search, Settings, ShoppingCart, Truck, Users, Wallet, X,
 } from 'lucide-react';
-import { api, Badge, errMsg, fmtCDF, fmtDate, fmtDateTime, LogoMark, Modal, Spinner, useAuth, useMoney, useTheme, useToast, type ThemeName, type Tone } from './lib';
+import { api, Badge, errMsg, fmtCDF, fmtDate, fmtDateTime, LogoMark, Modal, Spinner, useAuth, useLicense, useMoney, useTheme, useToast, type ThemeName, type Tone } from './lib';
 import { tr, useLang, type Lang } from './i18n';
 
 const NAV: { group: string; items: { to: string; label: string; icon: any; perms: string[]; any?: boolean }[] }[] = [
@@ -56,6 +56,7 @@ const TONE: Record<string, Tone> = { danger: 'red', warning: 'amber', success: '
 
 export default function Layout() {
   const { user, logout, refresh, can } = useAuth();
+  const { license } = useLicense();
   const { theme, setTheme } = useTheme();
   const { lang, setLang } = useLang();
   useMoney(); // se met à jour quand la devise ou le taux change
@@ -204,6 +205,9 @@ export default function Layout() {
     </>
   );
 
+  // Essai de 30 jours terminé sans licence : tous les écrans métier sont bloqués.
+  if (license?.status === 'expired') return <LicenseExpired />;
+
   return (
     <div className="min-h-screen flex" style={{ background: 'var(--bg)' }}>
       {/* Barre latérale bureau */}
@@ -257,6 +261,11 @@ export default function Layout() {
 
           <div className="ml-auto flex items-center gap-1.5">
             <span className="hidden xl:block muted text-[12px] font-semibold mr-1">{today} · Kinshasa</span>
+            {license?.status === 'trial' && (
+              <button onClick={() => navigate('/settings')} className="badge badge-amber !py-1.5 !px-3 hidden sm:inline-flex cursor-pointer" title={tr('Fin de la période d’essai')}>
+                <KeyRound size={13} /> {tr('Essai gratuit')} · {license.days_left} {tr(license.days_left > 1 ? 'jours restants' : 'jour restant')}
+              </button>
+            )}
 
             {/* Apparence : thème + langue */}
             <div className="relative">
@@ -350,6 +359,64 @@ export default function Layout() {
       </div>
 
       <PasswordModal open={pwOpen || !!user?.must_change_password} forced={!!user?.must_change_password} onClose={() => { setPwOpen(false); if (!user?.must_change_password) return; }} onDone={() => { setPwOpen(false); refresh(); }} />
+    </div>
+  );
+}
+
+function LicenseExpired() {
+  const { user, logout, can } = useAuth();
+  const { license, refresh } = useLicense();
+  const toast = useToast();
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const canActivate = can('settings.manage');
+  const activate = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setError('');
+    if (!key.trim()) { setError(tr('La clé de licence est obligatoire.')); return; }
+    setBusy(true);
+    try {
+      await api.post('/license', { key: key.trim() });
+      await refresh();
+      toast(tr('Clé de licence activée.'));
+    } catch (err) {
+      setError(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="min-h-screen grid place-items-center p-5" style={{ background: 'var(--bg)' }}>
+      <div className="w-full max-w-[520px]">
+        <div className="flex items-center gap-3 mb-6 justify-center">
+          <LogoMark size={46} />
+          <div className="leading-tight text-left">
+            <div className="font-extrabold tracking-[0.05em] text-[16px]">PHARMACIE BELLAMIE</div>
+            <div className="muted text-[11px] font-semibold uppercase tracking-[0.16em]">{tr('Licence du produit')}</div>
+          </div>
+        </div>
+        <div className="card card-pad !p-7">
+          <div className="w-14 h-14 rounded-2xl mx-auto flex items-center justify-center mb-4" style={{ background: 'var(--red-soft)', color: 'var(--red)' }}><KeyRound size={26} /></div>
+          <h1 className="text-[21px] font-extrabold tracking-tight text-center m-0">{tr('Période d’essai terminée')}</h1>
+          <p className="muted text-[13px] text-center mt-2 mb-5">{tr('La période d’essai de 30 jours est terminée. Entrez une clé de licence pour continuer à utiliser l’application.')} {tr('Tous les écrans sont bloqués jusqu’à l’activation d’une licence valide. Vos données sont conservées.')}</p>
+          {license && <p className="muted text-[12px] text-center mb-4">{tr('Fin de la période d’essai')} : <b>{fmtDate(license.trial_ends_at)}</b></p>}
+          {canActivate ? (
+            <form onSubmit={activate} className="space-y-3">
+              <div>
+                <label className="label">{tr('Clé de licence')}</label>
+                <input className="input font-mono" value={key} onChange={(e) => setKey(e.target.value)} placeholder="PB-XXXX-XXXX-XXXX-XXXX" autoFocus />
+              </div>
+              {error && <div className="rounded-xl px-3.5 py-2.5 text-[12.5px] font-semibold" style={{ background: 'var(--red-soft)', color: 'var(--red)' }}>{error}</div>}
+              <button type="submit" className="btn btn-primary w-full !py-3 !text-[14px]" disabled={busy}>{busy ? <Spinner size={16} /> : <KeyRound size={16} />} {tr('Activer la licence')}</button>
+            </form>
+          ) : (
+            <div className="rounded-xl px-4 py-3 text-[12.5px] text-center" style={{ background: 'var(--amber-soft)', color: 'var(--amber)' }}>{tr('Contactez votre administrateur pour activer la licence.')}</div>
+          )}
+          <div className="muted text-[11.5px] mt-5 text-center">{user?.full_name} · {user?.role_name}</div>
+          <button className="btn btn-secondary w-full mt-2" onClick={() => logout()}><LogOut size={15} /> {tr('Se déconnecter')}</button>
+        </div>
+      </div>
     </div>
   );
 }

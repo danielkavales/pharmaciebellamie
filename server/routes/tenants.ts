@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import fs from 'node:fs';
-import { ensureDataDirs, paths, sanitizeTenantSlug } from '../config';
+import { ensureDataDirs, paths, sanitizeTenantSlug, TENANT_REGISTRATION_ENABLED } from '../config';
 import { getDb, runWithTenant } from '../db/db';
 import { seedRolesAndPermissions } from '../db/seed';
 import { ensureSettings } from '../services/settings';
@@ -9,6 +9,11 @@ import { nowLocal } from '../utils/time';
 import { ApiError, badRequest } from '../utils/errors';
 
 const router = Router();
+
+// Indique au client si la création de pharmacie est disponible (désactivée hors ligne).
+router.get('/config', (_req, res) => {
+  res.json({ registration_enabled: TENANT_REGISTRATION_ENABLED });
+});
 
 router.get('/check', (req, res) => {
   const slug = sanitizeTenantSlug(String(req.query.slug ?? ''));
@@ -22,6 +27,10 @@ router.get('/check', (req, res) => {
 });
 
 router.post('/register', (req, res) => {
+  // Fonction désactivée dans la version hors ligne ; le code reste en place pour la version hébergée.
+  if (!TENANT_REGISTRATION_ENABLED) {
+    throw new ApiError(403, 'La création de pharmacie est désactivée dans cette version hors ligne.', 'REGISTRATION_DISABLED');
+  }
   const rawSlug = String(req.body?.slug ?? '').trim();
   const name = String(req.body?.name ?? '').trim();
   const adminUsername = String(req.body?.admin_username ?? '').trim();
