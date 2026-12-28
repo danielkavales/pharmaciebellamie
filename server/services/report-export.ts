@@ -51,7 +51,9 @@ function displayValue(value: unknown, col: ReportColumn): string {
 /** Rapport PDF paysage A4, professionnel et paginé. */
 export async function exportReportPdf(report: ReportResult): Promise<Buffer> {
   const s = getSettings();
-  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 30, info: { Title: `${s.pharmacy_name} — ${report.title}`, Author: s.pharmacy_name } });
+  // Marge basse à 0 : le pied de page placé en bas de feuille ne doit jamais provoquer
+  // l'ajout automatique d'une page blanche par PDFKit.
+  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margins: { top: 30, bottom: 0, left: 30, right: 30 }, bufferPages: true, info: { Title: `${s.pharmacy_name} — ${report.title}`, Author: s.pharmacy_name } });
   const pageW = doc.page.width;
   const pageH = doc.page.height;
   const left = 30;
@@ -72,32 +74,46 @@ export async function exportReportPdf(report: ReportResult): Promise<Buffer> {
   drawHeader();
   let y = 114;
 
-  // Synthèse (cartes)
+  // Synthèse (cartes) : ligne par ligne, avec passage à la page suivante si besoin.
   if (report.summary.length) {
     const perRow = Math.min(4, report.summary.length);
     const gap = 8;
     const cardW = (usable - gap * (perRow - 1)) / perRow;
     const cardH = 38;
-    report.summary.forEach((item, idx) => {
-      const col = idx % perRow;
-      const row = Math.floor(idx / perRow);
-      const x = left + col * (cardW + gap);
-      const cy = y + row * (cardH + 6);
-      if (cy + cardH > pageH - 50) return;
-      doc.roundedRect(x, cy, cardW, cardH, 5).fill('#F1F5F4');
-      doc.fillColor(MUTED).font('Helvetica-Bold').fontSize(6.5).text(pdfSafe(item.label.toUpperCase()), x + 8, cy + 7, { width: cardW - 16, lineBreak: false, ellipsis: true });
-      const val = item.format === 'cdf' ? fmtMoney(Number(item.value)) : item.format === 'number' ? fmtNum(Number(item.value)) : pdfSafe(item.value);
-      doc.fillColor(GREEN_DARK).font('Helvetica-Bold').fontSize(10.5).text(val, x + 8, cy + 19, { width: cardW - 16, lineBreak: false, ellipsis: true });
-    });
-    const rowsCount = Math.ceil(report.summary.length / perRow);
-    y += rowsCount * (cardH + 6) + 6;
+    for (let start = 0; start < report.summary.length; start += perRow) {
+      if (y + cardH > pageH - 46) {
+        doc.addPage();
+        drawHeader();
+        y = 114;
+      }
+      report.summary.slice(start, start + perRow).forEach((item, col) => {
+        const x = left + col * (cardW + gap);
+        doc.roundedRect(x, y, cardW, cardH, 5).fill('#F1F5F4');
+        doc.fillColor(MUTED).font('Helvetica-Bold').fontSize(6.5).text(pdfSafe(item.label.toUpperCase()), x + 8, y + 7, { width: cardW - 16, lineBreak: false, ellipsis: true });
+        const val = item.format === 'cdf' ? fmtMoney(Number(item.value)) : item.format === 'number' ? fmtNum(Number(item.value)) : pdfSafe(item.value);
+        doc.fillColor(GREEN_DARK).font('Helvetica-Bold').fontSize(10.5).text(val, x + 8, y + 19, { width: cardW - 16, lineBreak: false, ellipsis: true });
+      });
+      y += cardH + 6;
+    }
+    y += 6;
   }
 
-  if (y > pageH - 90) {
-    doc.addPage();
-    drawHeader();
-    y = 114;
-  }
+  // Rapport sans données : un seul message, aucune page supplémentaire.
+  if (report.rows.length === 0) {
+    if (y + 46 > pageH - 38) {
+      doc.addPage();
+      drawHeader();
+      y = 114;
+    }
+    doc.roundedRect(left, y, usable, 46, 6).fill('#F1F5F4');
+    doc.fillColor(MUTED).font('Helvetica-Oblique').fontSize(9.5).text(pdfSafe(report.empty_message ?? 'Aucune donnée sur la période.'), left + 12, y + 17, { width: usable - 24, align: 'center', lineBreak: false, ellipsis: true });
+    y += 46;
+  } else {
+    if (y > pageH - 90) {
+      doc.addPage();
+      drawHeader();
+      y = 114;
+    }
 
   // Largeurs des colonnes proportionnelles au contenu
   const cols = report.columns;
@@ -119,10 +135,6 @@ export async function exportReportPdf(report: ReportResult): Promise<Buffer> {
     y += 20;
   };
   drawTableHead();
-
-  if (report.rows.length === 0) {
-    doc.fillColor(MUTED).font('Helvetica-Oblique').fontSize(9).text(pdfSafe(report.empty_message ?? 'Aucune donnée sur la période.'), left, y + 18, { width: usable, align: 'center' });
-  }
 
   let rowIdx = 0;
   for (const row of report.rows) {
@@ -154,15 +166,17 @@ export async function exportReportPdf(report: ReportResult): Promise<Buffer> {
     y += rowH;
     rowIdx++;
   }
+  }
 
-  // Pied de page numéroté
+  // Pied de page numéroté, sur chaque page existante uniquement.
   const range = doc.bufferedPageRange();
   for (let i = range.start; i < range.start + range.count; i++) {
     doc.switchToPage(i);
     doc.fillColor(MUTED).font('Helvetica').fontSize(7);
-    doc.text(`${pdfSafe(s.pharmacy_name)} — ${pdfSafe(report.title)} — Document interne confidentiel`, left, pageH - 22, { width: usable - 80, lineBreak: false });
-    doc.text(`Page ${i - range.start + 1} / ${range.count}`, right - 80, pageH - 22, { width: 80, align: 'right', lineBreak: false });
+    doc.text(`${pdfSafe(s.pharmacy_name)} — ${pdfSafe(report.title)} — Document interne confidentiel`, left, pageH - 20, { width: usable - 80, lineBreak: false, ellipsis: true });
+    doc.text(`Page ${i - range.start + 1} / ${range.count}`, right - 80, pageH - 20, { width: 80, align: 'right', lineBreak: false });
   }
+  doc.flushPages();
   return pdfBuffer(doc);
 }
 

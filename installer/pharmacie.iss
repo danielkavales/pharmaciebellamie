@@ -1,5 +1,5 @@
 #define MyAppName "Pharmacie Bellamie"
-#define MyAppVersion "1.6.2"
+#define MyAppVersion "1.6.3"
 #define MyAppPublisher "Pharmacie Bellamie"
 #define MyAppExeName "PharmacieBellamie.exe"
 #define StageDir "C:\\tmp\\pharmacie-stage"

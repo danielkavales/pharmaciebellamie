@@ -6,7 +6,7 @@ import {
 import { LogoMark, PageHead } from '../lib';
 import { tr } from '../i18n';
 
-export const APP_VERSION = '1.6.2';
+export const APP_VERSION = '1.6.3';
 export const DEV_NAME = 'Daniel Kavale';
 export const DEV_EMAIL = 'danielkavales@gmail.com';
 export const DEV_PHONE = '+243972050606';
