@@ -1,6 +1,6 @@
 {
   "name": "pharmacie-bellamie",
-  "version": "1.6.3",
+  "version": "1.6.4",
   "private": true,
   "description": "PHARMACIE BELLAMIE - Logiciel web de gestion pharmaceutique",
   "type": "module",
