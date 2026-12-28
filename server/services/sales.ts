@@ -9,8 +9,8 @@ import { getSettingNumber } from './settings';
 export interface SaleItemInput {
   product_id: number;
   quantity: number;
-  /** 'unit' = unité de stock (par défaut), 'plaquette' = une plaquette, 'box' = une boîte (plaquettes_per_box plaquettes). */
-  unit?: 'unit' | 'box' | 'plaquette';
+  /** 'unit' = unité de stock (par défaut), 'box' = une boîte (plaquettes_per_box plaquettes). */
+  unit?: 'unit' | 'box';
 }
 
 export interface PaymentInput {
@@ -101,14 +101,14 @@ export function createSale(
 
   const run = db.transaction((): CreateSaleResult => {
     // 1. Lire les lignes du panier
-    const lines: { product_id: number; quantity: number; unit: 'unit' | 'box' | 'plaquette' }[] = [];
+    const lines: { product_id: number; quantity: number; unit: 'unit' | 'box' }[] = [];
     if (!Array.isArray(input.items) || input.items.length === 0) throw badRequest('Le panier est vide.');
     for (const raw of input.items) {
       const pid = Number(raw.product_id);
       const qty = Number(raw.quantity);
       if (!Number.isInteger(pid) || !isPosInt(qty)) throw badRequest('Chaque article doit avoir un produit valide et une quantité entière positive.');
       if (qty > 100000) throw badRequest('Quantité trop élevée.');
-      const unit = raw.unit === 'box' ? 'box' : raw.unit === 'plaquette' ? 'plaquette' : 'unit';
+      const unit = raw.unit === 'box' ? 'box' : 'unit';
       lines.push({ product_id: pid, quantity: qty, unit });
     }
 
