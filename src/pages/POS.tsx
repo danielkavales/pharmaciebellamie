@@ -3,7 +3,7 @@ import { Banknote, CheckCircle2, CreditCard, FileDown, Landmark, Minus, Plus, Pr
 import { api, errMsg, fmtAlt, fmtCDF, fmtDate, fmtNum, toCDF, Loader, Modal, openApiFile, PAYMENT_LABELS, Spinner, useAuth, useMoney, useToast } from '../lib';
 import { tr } from '../i18n';
 
-interface CartLine { product_id: number; name: string; price: number; priceCdf: number; currency: 'CDF' | 'USD'; quantity: number; sellable: number; dosage?: string | null; form?: string | null; }
+interface CartLine { key: string; product_id: number; unit: 'unit' | 'box'; packSize: number; unitLabel: string; name: string; price: number; priceCdf: number; currency: 'CDF' | 'USD'; quantity: number; sellable: number; dosage?: string | null; form?: string | null; }
 
 const METHODS = [
   { key: 'cash', label: 'Espèces', icon: Banknote },
@@ -64,26 +64,41 @@ export default function POS() {
 
   const maxPct = can('sales.discount.unlimited') ? 100 : can('sales.discount') ? Number(settings.max_discount_percent ?? 10) : 0;
 
-  const addToCart = (p: any) => {
+  const packOf = (p: any) => {
+    const n = Number(p?.plaquettes_per_box);
+    return Number.isInteger(n) && n > 1 ? n : 1;
+  };
+  const stockUsed = (list: CartLine[], productId: number, excludeKey?: string) =>
+    list.reduce((s, l) => s + (l.product_id === productId && l.key !== excludeKey ? l.quantity * l.packSize : 0), 0);
+
+  const addToCart = (p: any, unit: 'unit' | 'box' = 'unit') => {
+    const pack = packOf(p);
+    const packSize = unit === 'box' ? pack : 1;
     setCart((prev) => {
-      const existing = prev.find((l) => l.product_id === p.id);
-      const currentQty = existing?.quantity ?? 0;
-      if (currentQty + 1 > Number(p.sellable)) { toast(`${tr('Stock vendable insuffisant pour')} « ${p.name} » (${p.sellable} max).`, 'error'); return prev; }
-      if (existing) return prev.map((l) => (l.product_id === p.id ? { ...l, quantity: l.quantity + 1 } : l));
+      const key = `${p.id}:${unit}`;
+      const existing = prev.find((l) => l.key === key);
+      const used = stockUsed(prev, p.id) + packSize;
+      if (used > Number(p.sellable)) { toast(`${tr('Stock vendable insuffisant pour')} « ${p.name} » (${p.sellable} max).`, 'error'); return prev; }
+      if (existing) return prev.map((l) => (l.key === key ? { ...l, quantity: l.quantity + 1 } : l));
       const currency: 'CDF' | 'USD' = p.price_currency === 'USD' ? 'USD' : 'CDF';
-      const priceCdf = currency === 'USD' ? Math.round(Number(p.sale_price) * rate) : Number(p.sale_price);
-      return [...prev, { product_id: p.id, name: p.name, price: Number(p.sale_price), priceCdf, currency, quantity: 1, sellable: Number(p.sellable), dosage: p.dosage, form: p.form }];
+      const price = Number(p.sale_price) * packSize;
+      const priceCdf = currency === 'USD' ? Math.round(price * rate) : price;
+      const unitLabel = unit === 'box' ? `${tr('Boîte')} (${pack} ${tr('plaq.')})` : pack > 1 ? tr('Plaquette') : tr('unité');
+      return [...prev, { key, product_id: p.id, unit, packSize, unitLabel, name: p.name, price, priceCdf, currency, quantity: 1, sellable: Number(p.sellable), dosage: p.dosage, form: p.form }];
     });
   };
-  const changeQty = (id: number, delta: number) => {
-    setCart((prev) => prev.map((l) => {
-      if (l.product_id !== id) return l;
-      const q = l.quantity + delta;
-      if (q > l.sellable) { toast(`${tr('Maximum')} ${l.sellable} ${tr('unité(s)')} ${tr('dispo.')}.`, 'error'); return l; }
-      return { ...l, quantity: Math.max(1, q) };
-    }));
+  const changeQty = (key: string, delta: number) => {
+    setCart((prev) => {
+      const line = prev.find((l) => l.key === key);
+      if (!line) return prev;
+      const q = line.quantity + delta;
+      if (q < 1) return prev;
+      const used = stockUsed(prev, line.product_id, key) + q * line.packSize;
+      if (used > line.sellable) { toast(`${tr('Maximum')} ${line.sellable} ${tr('unité(s)')} ${tr('dispo.')}.`, 'error'); return prev; }
+      return prev.map((l) => (l.key === key ? { ...l, quantity: q } : l));
+    });
   };
-  const removeLine = (id: number) => setCart((prev) => prev.filter((l) => l.product_id !== id));
+  const removeLine = (key: string) => setCart((prev) => prev.filter((l) => l.key !== key));
 
   const subtotal = cart.reduce((s, l) => s + l.priceCdf * l.quantity, 0);
   const dv = Math.max(0, Math.round(Number(discountValue) || 0));
@@ -125,7 +140,7 @@ export default function POS() {
     try {
       const res = await api.post('/sales', {
         customer_name: customerName.trim() || null, customer_phone: customerPhone.trim() || null,
-        items: cart.map((l) => ({ product_id: l.product_id, quantity: l.quantity })),
+        items: cart.map((l) => ({ product_id: l.product_id, quantity: l.quantity, unit: l.unit })),
         discount_type: discountType, discount_value: dv,
         payments, cash_received: method === 'cash' ? receivedNum : method === 'mixed' ? receivedNum : undefined,
         notes: notes.trim() || null,
@@ -185,10 +200,13 @@ export default function POS() {
           </div>
           <div className="grid sm:grid-cols-2 2xl:grid-cols-3 gap-2.5 p-3.5 max-h-[calc(100vh-280px)] overflow-y-auto">
             {filtered.map((p) => {
-              const inCart = cart.find((l) => l.product_id === p.id)?.quantity ?? 0;
+              const pack = packOf(p);
+              const inCart = stockUsed(cart, p.id);
               const low = Number(p.sellable) <= Number(p.min_stock);
+              const unitWord = pack > 1 ? tr('Plaquette') : tr('unité');
+              const boxPrice = Number(p.sale_price) * pack;
               return (
-                <button key={p.id} onClick={() => addToCart(p)} className="text-left rounded-2xl p-3.5 border transition cursor-pointer hover:border-[var(--brand)] hover:shadow-md relative" style={{ borderColor: inCart ? 'var(--brand)' : 'var(--border)', background: inCart ? 'color-mix(in srgb, var(--brand-soft) 55%, var(--surface))' : 'var(--surface)' }}>
+                <div key={p.id} role="button" tabIndex={0} onClick={() => addToCart(p)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); addToCart(p); } }} className="text-left rounded-2xl p-3.5 border transition cursor-pointer hover:border-[var(--brand)] hover:shadow-md relative" style={{ borderColor: inCart ? 'var(--brand)' : 'var(--border)', background: inCart ? 'color-mix(in srgb, var(--brand-soft) 55%, var(--surface))' : 'var(--surface)' }}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="font-bold text-[13px] leading-snug">{p.name}</div>
@@ -197,13 +215,23 @@ export default function POS() {
                     <span className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style={{ background: 'var(--brand)', color: '#fff' }}><Plus size={15} /></span>
                   </div>
                   <div className="flex items-end justify-between mt-3 gap-2">
-                    <div><div className="font-extrabold text-[14.5px] tabular-nums" style={{ color: 'var(--brand-ink)' }}>{p.price_currency === 'USD' ? `${fmtNum(p.sale_price)} USD` : fmtCDF(p.sale_price)}</div>{p.price_currency === 'USD' && <div className="muted text-[10.5px]">≈ {fmtCDF(toCDF(p.sale_price, 'USD'))}</div>}<div className="muted text-[10.5px] mt-0.5">{tr('Exp. proche :')} {fmtDate(p.next_expiry)}</div></div>
+                    <div>
+                      <div className="font-extrabold text-[14.5px] tabular-nums" style={{ color: 'var(--brand-ink)' }}>{p.price_currency === 'USD' ? `${fmtNum(p.sale_price)} USD` : fmtCDF(p.sale_price)}<span className="muted font-semibold text-[10.5px]"> / {unitWord}</span></div>
+                      {p.price_currency === 'USD' && <div className="muted text-[10.5px]">≈ {fmtCDF(toCDF(p.sale_price, 'USD'))}</div>}
+                      {pack > 1 && <div className="muted text-[10.5px]">{tr('Boîte')} ({pack} {tr('plaq.')}) : {p.price_currency === 'USD' ? `${fmtNum(boxPrice)} USD` : fmtCDF(boxPrice)}</div>}
+                      <div className="muted text-[10.5px] mt-0.5">{tr('Exp. proche :')} {fmtDate(p.next_expiry)}</div>
+                    </div>
                     <div className="text-right">
                       <span className={`badge ${low ? 'badge-amber' : 'badge-green'}`}>{p.sellable} {tr('en stock')}</span>
                       {inCart > 0 && <div className="text-[10.5px] font-extrabold mt-1" style={{ color: 'var(--brand)' }}>{inCart} {tr('au panier')}</div>}
                     </div>
                   </div>
-                </button>
+                  {pack > 1 && (
+                    <button type="button" onClick={(e) => { e.stopPropagation(); addToCart(p, 'box'); }} className="btn btn-secondary btn-sm w-full mt-2.5 !text-[11.5px]">
+                      + {tr('Ajouter une boîte')} ({pack} {tr('plaq.')})
+                    </button>
+                  )}
+                </div>
               );
             })}
             {filtered.length === 0 && (
@@ -226,18 +254,18 @@ export default function POS() {
             {cart.length === 0 ? (
               <div className="px-5 py-10 text-center"><div className="w-12 h-12 mx-auto rounded-2xl flex items-center justify-center mb-3" style={{ background: 'var(--surface-3)', color: 'var(--muted)' }}><ShoppingCart size={22} /></div><div className="font-bold text-[13.5px]">{tr('Le panier est vide')}</div><div className="muted text-[12px] mt-1">{tr('Cliquez sur un produit pour l’ajouter.')}</div></div>
             ) : cart.map((l) => (
-              <div key={l.product_id} className="px-4 py-3 border-b flex items-center gap-2.5" style={{ borderColor: 'var(--border)' }}>
+              <div key={l.key} className="px-4 py-3 border-b flex items-center gap-2.5" style={{ borderColor: 'var(--border)' }}>
                 <div className="min-w-0 flex-1">
                   <div className="font-bold text-[12.5px] truncate">{l.name}</div>
-                  <div className="muted text-[11px]">{l.currency === 'USD' ? `${fmtNum(l.price)} USD (≈ ${fmtCDF(l.priceCdf)})` : fmtCDF(l.price)} / {tr('unité')}</div>
+                  <div className="muted text-[11px]">{l.currency === 'USD' ? `${fmtNum(l.price)} USD (≈ ${fmtCDF(l.priceCdf)})` : fmtCDF(l.price)} / {l.unitLabel}</div>
                 </div>
                 <div className="flex items-center gap-1 rounded-lg border" style={{ borderColor: 'var(--border-strong)' }}>
-                  <button className="w-7 h-7 flex items-center justify-center cursor-pointer hover:bg-[var(--surface-3)] rounded-l-lg" onClick={() => changeQty(l.product_id, -1)}><Minus size={13} /></button>
+                  <button className="w-7 h-7 flex items-center justify-center cursor-pointer hover:bg-[var(--surface-3)] rounded-l-lg" onClick={() => changeQty(l.key, -1)}><Minus size={13} /></button>
                   <span className="w-7 text-center text-[12.5px] font-extrabold tabular-nums">{l.quantity}</span>
-                  <button className="w-7 h-7 flex items-center justify-center cursor-pointer hover:bg-[var(--surface-3)] rounded-r-lg" onClick={() => changeQty(l.product_id, 1)}><Plus size={13} /></button>
+                  <button className="w-7 h-7 flex items-center justify-center cursor-pointer hover:bg-[var(--surface-3)] rounded-r-lg" onClick={() => changeQty(l.key, 1)}><Plus size={13} /></button>
                 </div>
                 <div className="w-[78px] text-right font-extrabold text-[12.5px] tabular-nums">{fmtNum(l.priceCdf * l.quantity)}</div>
-                <button className="muted hover:text-[var(--red)] cursor-pointer" onClick={() => removeLine(l.product_id)} title={tr('Retirer')}><X size={15} /></button>
+                <button className="muted hover:text-[var(--red)] cursor-pointer" onClick={() => removeLine(l.key)} title={tr('Retirer')}><X size={15} /></button>
               </div>
             ))}
           </div>

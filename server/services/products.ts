@@ -30,6 +30,7 @@ export interface ProductFields {
   form?: string | null;
   dosage?: string | null;
   packaging_unit?: string | null;
+  plaquettes_per_box?: number | string | null;
   manufacturer?: string | null;
   country?: string | null;
   purchase_price?: number | string;
@@ -69,6 +70,13 @@ export function validateProductPayload(body: ProductFields) {
   if (salePrice === 0 && purchasePrice > 0) throw badRequest('Le prix de vente doit être supérieur à 0.');
   const priceCurrency = String(body.price_currency ?? 'CDF').trim().toUpperCase() === 'USD' ? 'USD' : 'CDF';
   const minStock = parseIntStrict(body.min_stock ?? 5, 'Le seuil minimal de stock', 0);
+  const plaquettesRaw =
+    body.plaquettes_per_box === undefined || body.plaquettes_per_box === null || String(body.plaquettes_per_box).trim() === ''
+      ? 1
+      : Number(body.plaquettes_per_box);
+  if (!Number.isInteger(plaquettesRaw) || plaquettesRaw < 1 || plaquettesRaw > 10000) {
+    throw badRequest('Le nombre de plaquettes par boîte doit être un entier entre 1 et 10 000.');
+  }
   const db = getDb();
   const categoryId =
     body.category_id === null || body.category_id === undefined || String(body.category_id) === '' ? null : Number(body.category_id);
@@ -89,6 +97,7 @@ export function validateProductPayload(body: ProductFields) {
     form: cleanOptional(body.form, 80),
     dosage: cleanOptional(body.dosage, 80),
     packaging_unit: cleanOptional(body.packaging_unit, 60),
+    plaquettes_per_box: plaquettesRaw,
     manufacturer: cleanOptional(body.manufacturer, 120),
     country: cleanOptional(body.country, 80),
     purchase_price: purchasePrice,

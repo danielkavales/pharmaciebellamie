@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS products (
   form TEXT,
   dosage TEXT,
   packaging_unit TEXT,
+  plaquettes_per_box INTEGER NOT NULL DEFAULT 1 CHECK (plaquettes_per_box >= 1),
   manufacturer TEXT,
   country TEXT,
   purchase_price INTEGER NOT NULL DEFAULT 0 CHECK (purchase_price >= 0),

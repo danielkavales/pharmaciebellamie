@@ -228,7 +228,7 @@ export default function Sales() {
       <PageHead title={tr("Ventes & retours")} sub={tr("Consultez l\u2019historique complet, ouvrez une transaction, r\u00E9imprimez sa facture ou effectuez un retour autoris\u00E9.")}/>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <div className="card px-4 py-3"><div className="kpi-label">{tr("Chiffre d\u2019affaires (filtre)")}</div><div className="text-[19px] font-extrabold tabular-nums mt-0.5">{fmtCDF(data.summary?.revenue ?? 0)}</div></div>
+        <div className="card px-4 py-3"><div className="kpi-label">{tr("Chiffre d\u2019affaires net (filtre)")}</div><div className="text-[19px] font-extrabold tabular-nums mt-0.5">{fmtCDF(data.summary?.revenue ?? 0)}</div></div>
         <div className="card px-4 py-3"><div className="kpi-label">{tr("Ventes valides")}</div><div className="text-[19px] font-extrabold tabular-nums mt-0.5">{fmtNum(data.summary?.count_valid ?? 0)}</div></div>
         <div className="card px-4 py-3"><div className="kpi-label">{tr("Ventes annul\u00E9es")}</div><div className="text-[19px] font-extrabold tabular-nums mt-0.5" style={{ color: 'var(--red)' }}>{fmtNum(data.summary?.count_cancelled ?? 0)}</div></div>
         <div className="card px-4 py-3"><div className="kpi-label">{tr("Transactions affich\u00E9es")}</div><div className="text-[19px] font-extrabold tabular-nums mt-0.5">{fmtNum(data.total ?? 0)}</div></div>

@@ -3,6 +3,28 @@ import { addDays, startOfMonth, startOfWeek, todayLocal } from '../utils/time';
 
 const VALID_SALE = "s.status <> 'cancelled'";
 
+/**
+ * Définitions du chiffre d'affaires (ventes validées, hors ventes annulées) :
+ * - CA brut   = somme des sous-totaux, avant remises et avant retours.
+ * - CA net    = CA brut - remises accordées - retours/remboursements
+ *              = somme des totaux encaissables - retours.
+ */
+export function grossSales(from: string, to: string): number {
+  return (
+    getDb()
+      .prepare(`SELECT COALESCE(SUM(s.subtotal), 0) AS v FROM sales s WHERE ${VALID_SALE} AND date(s.created_at) BETWEEN ? AND ?`)
+      .get(from, to) as { v: number }
+  ).v;
+}
+
+export function discountsTotal(from: string, to: string): number {
+  return (
+    getDb()
+      .prepare(`SELECT COALESCE(SUM(s.discount_amount), 0) AS v FROM sales s WHERE ${VALID_SALE} AND date(s.created_at) BETWEEN ? AND ?`)
+      .get(from, to) as { v: number }
+  ).v;
+}
+
 export function netRevenue(from: string, to: string): number {
   const db = getDb();
   const sales = db
@@ -12,14 +34,6 @@ export function netRevenue(from: string, to: string): number {
     .prepare('SELECT COALESCE(SUM(r.total_amount), 0) AS v FROM returns r WHERE date(r.created_at) BETWEEN ? AND ?')
     .get(from, to) as { v: number };
   return sales.v - returns.v;
-}
-
-export function grossSales(from: string, to: string): number {
-  return (
-    getDb()
-      .prepare(`SELECT COALESCE(SUM(s.total), 0) AS v FROM sales s WHERE ${VALID_SALE} AND date(s.created_at) BETWEEN ? AND ?`)
-      .get(from, to) as { v: number }
-  ).v;
 }
 
 export function returnsTotal(from: string, to: string): number {

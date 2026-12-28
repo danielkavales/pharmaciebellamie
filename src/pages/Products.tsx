@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Download, Eye, FileSpreadsheet, FolderTree, Pencil, Plus, Power, Search, Trash2, Upload, AlertTriangle } from 'lucide-react';
 import { api, Badge, Confirm, Empty, errMsg, fmtCDF, fmtDate, fmtNum, toCDF, Loader, Modal, openApiFile, PageHead, Spinner, useMoney, useAuth, useToast } from '../lib';
 import { tr } from '../i18n';
-const EMPTY_FORM: any = { name: '', code: '', dci: '', category_id: '', form: '', dosage: '', packaging_unit: '', manufacturer: '', country: '', purchase_price: '', purchase_currency: 'CDF', sale_price: '', price_currency: 'CDF', min_stock: '10', supplier_id: '', description: '', active: true, initial_batch: { batch_number: '', expiry_date: '', manufacture_date: '', quantity: '' } };
+const EMPTY_FORM: any = { name: '', code: '', dci: '', category_id: '', form: '', dosage: '', packaging_unit: '', plaquettes_per_box: '1', manufacturer: '', country: '', purchase_price: '', purchase_currency: 'CDF', sale_price: '', price_currency: 'CDF', min_stock: '10', supplier_id: '', description: '', active: true, initial_batch: { batch_number: '', expiry_date: '', manufacture_date: '', quantity: '' } };
 // Lit un fichier CSV (séparateur point-virgule, tabulation ou virgule, détecté sur l'en-tête).
 // Retourne { rows } ou { rows: [], error } : 'empty' = aucune ligne de données, 'header' = colonne nom absente.
 function parseCSV(text: string): { rows: Record<string, string>[]; error?: 'empty' | 'header' } {
@@ -281,7 +281,7 @@ function ProductFormModal({ open, onClose, product, meta, onSaved }: {
         setDups([]);
         setDupConfirm(null);
         if (product?.id) {
-            setForm({ ...EMPTY_FORM, ...Object.fromEntries(Object.entries(product).filter(([k]) => k in EMPTY_FORM).map(([k, v]) => [k, v ?? ''])), active: !!product.active, purchase_price: String(product.purchase_currency === 'USD' ? (product.purchase_price_fx ?? 0) : (product.purchase_price ?? '')), purchase_currency: product.purchase_currency === 'USD' ? 'USD' : 'CDF', sale_price: String(product.sale_price ?? ''), price_currency: product.price_currency === 'USD' ? 'USD' : 'CDF', min_stock: String(product.min_stock ?? '') });
+            setForm({ ...EMPTY_FORM, ...Object.fromEntries(Object.entries(product).filter(([k]) => k in EMPTY_FORM).map(([k, v]) => [k, v ?? ''])), active: !!product.active, purchase_price: String(product.purchase_currency === 'USD' ? (product.purchase_price_fx ?? 0) : (product.purchase_price ?? '')), purchase_currency: product.purchase_currency === 'USD' ? 'USD' : 'CDF', sale_price: String(product.sale_price ?? ''), price_currency: product.price_currency === 'USD' ? 'USD' : 'CDF', min_stock: String(product.min_stock ?? ''), plaquettes_per_box: String(product.plaquettes_per_box ?? 1) });
         }
         else
             setForm({ ...EMPTY_FORM });
@@ -314,6 +314,7 @@ function ProductFormModal({ open, onClose, product, meta, onSaved }: {
         return { ...f, purchase_currency: cur, purchase_price: String(cur === 'USD' ? Math.round(cdf / rate) : cdf) };
     });
     const setB = (k: string, v: any) => setForm((f: any) => ({ ...f, initial_batch: { ...f.initial_batch, [k]: v } }));
+    const packSize = Number(form.plaquettes_per_box) > 1 ? Math.floor(Number(form.plaquettes_per_box)) : 1;
     const save = async (allowDuplicate = false) => {
         if (!form.name.trim()) {
             toast(tr("Le nom commercial est obligatoire."), 'error');
@@ -327,7 +328,7 @@ function ProductFormModal({ open, onClose, product, meta, onSaved }: {
             toast(tr("Attention : le prix de vente est inf\u00E9rieur au prix d\u2019achat."), 'info');
         const payload: any = {
             name: form.name, code: form.code, dci: form.dci, category_id: form.category_id || null, form: form.form, dosage: form.dosage,
-            packaging_unit: form.packaging_unit, manufacturer: form.manufacturer, country: form.country,
+            packaging_unit: form.packaging_unit, plaquettes_per_box: Number(form.plaquettes_per_box || 1), manufacturer: form.manufacturer, country: form.country,
             purchase_price: Number(form.purchase_price || 0), purchase_currency: form.purchase_currency === 'USD' ? 'USD' : 'CDF', sale_price: Number(form.sale_price), price_currency: form.price_currency === 'USD' ? 'USD' : 'CDF', min_stock: Number(form.min_stock || 0),
             supplier_id: form.supplier_id || null, description: form.description, active: form.active, allow_duplicate: allowDuplicate,
         };
@@ -364,12 +365,13 @@ function ProductFormModal({ open, onClose, product, meta, onSaved }: {
             <div><label className="label">{tr("Forme pharmaceutique")}</label><input className="input" list="forms-list" value={form.form} onChange={(e) => set('form', e.target.value)} placeholder={tr("Comprim\u00E9, sirop, g\u00E9lule\u2026")}/><datalist id="forms-list">{meta.forms.map((f: string) => <option key={f} value={f}/>)}</datalist></div>
             <div><label className="label">{tr("Dosage / concentration")}</label><input className="input" value={form.dosage} onChange={(e) => set('dosage', e.target.value)} placeholder={tr("ex. 500 mg")}/></div>
             <div><label className="label">{tr("Unit\u00E9 de conditionnement")}</label><input className="input" value={form.packaging_unit} onChange={(e) => set('packaging_unit', e.target.value)} placeholder={tr("Bo\u00EEte de 16, plaquette de 10\u2026")}/></div>
+            <div><label className="label">{tr("Plaquettes par bo\u00EEte (vente \u00E0 la plaquette)")}</label><input type="number" min={1} className="input" value={form.plaquettes_per_box} onChange={(e) => set('plaquettes_per_box', e.target.value)} placeholder="1"/><div className="muted text-[11px] mt-1">{tr("1 = pas de vente \u00E0 la plaquette. Sinon, le stock, le prix d\u2019achat et le prix de vente sont compt\u00E9s par plaquette (ex. 20).")}</div></div>
             <div><label className="label">{tr("Laboratoire fabricant")}</label><input className="input" list="labs-list" value={form.manufacturer} onChange={(e) => set('manufacturer', e.target.value)}/><datalist id="labs-list">{meta.manufacturers.map((m: string) => <option key={m} value={m}/>)}</datalist></div>
             <div><label className="label">{tr("Pays d\u2019origine")}</label><input className="input" value={form.country} onChange={(e) => set('country', e.target.value)} placeholder={tr("ex. RD Congo")}/></div>
-            <div><label className="label">{form.purchase_currency === 'USD' ? tr("Prix d\u2019achat (USD) *") : tr("Prix d\u2019achat (CDF) *")}</label><input type="number" min={0} className="input" value={form.purchase_price} onChange={(e) => set('purchase_price', e.target.value)}/>{form.purchase_currency === 'USD' && form.purchase_price !== '' && <div className="muted text-[11px] mt-1">≈ {fmtCDF(Math.round(Number(form.purchase_price || 0) * rate))} {tr("au taux de")} {fmtNum(rate)} CDF/USD</div>}</div>
+            <div><label className="label">{form.purchase_currency === 'USD' ? tr(packSize > 1 ? "Prix d\u2019achat par plaquette (USD) *" : "Prix d\u2019achat (USD) *") : tr(packSize > 1 ? "Prix d\u2019achat par plaquette (CDF) *" : "Prix d\u2019achat (CDF) *")}</label><input type="number" min={0} className="input" value={form.purchase_price} onChange={(e) => set('purchase_price', e.target.value)}/>{form.purchase_currency === 'USD' && form.purchase_price !== '' && <div className="muted text-[11px] mt-1">≈ {fmtCDF(Math.round(Number(form.purchase_price || 0) * rate))} {tr("au taux de")} {fmtNum(rate)} CDF/USD</div>}</div>
             <div><label className="label">{tr("Devise du prix d\u2019achat")}</label><select className="select" value={form.purchase_currency} onChange={(e) => setPurchaseCurrency(e.target.value as 'CDF' | 'USD')}><option value="CDF">CDF (Franc congolais)</option><option value="USD">USD (Dollar américain)</option></select></div>
             <div><label className="label">{tr("Devise du prix de vente")}</label><select className="select" value={form.price_currency} onChange={(e) => set('price_currency', e.target.value)}><option value="CDF">CDF (Franc congolais)</option><option value="USD">USD (Dollar américain)</option></select></div>
-            <div><label className="label">{form.price_currency === 'USD' ? tr("Prix de vente (USD) *") : tr("Prix de vente (CDF) *")}</label><input type="number" min={1} className="input" value={form.sale_price} onChange={(e) => set('sale_price', e.target.value)}/>{form.price_currency === 'USD' && form.sale_price !== '' && <div className="muted text-[11px] mt-1">≈ {fmtCDF(Math.round(Number(form.sale_price || 0) * rate))} {tr("au taux de")} {fmtNum(rate)} CDF/USD</div>}</div>
+            <div><label className="label">{form.price_currency === 'USD' ? tr(packSize > 1 ? "Prix de vente par plaquette (USD) *" : "Prix de vente (USD) *") : tr(packSize > 1 ? "Prix de vente par plaquette (CDF) *" : "Prix de vente (CDF) *")}</label><input type="number" min={1} className="input" value={form.sale_price} onChange={(e) => set('sale_price', e.target.value)}/>{form.price_currency === 'USD' && form.sale_price !== '' && <div className="muted text-[11px] mt-1">≈ {fmtCDF(Math.round(Number(form.sale_price || 0) * rate))} {tr("au taux de")} {fmtNum(rate)} CDF/USD</div>}</div>
             <div><label className="label">{tr("Seuil minimal de stock")}</label><input type="number" min={0} className="input" value={form.min_stock} onChange={(e) => set('min_stock', e.target.value)}/></div>
             <div className="sm:col-span-2"><label className="label">{tr("Fournisseur habituel")}</label><select className="select" value={form.supplier_id} onChange={(e) => set('supplier_id', e.target.value)}><option value="">{tr("\u2014 Aucun \u2014")}</option>{meta.suppliers.filter((s: any) => s.active || String(s.id) === String(form.supplier_id)).map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
             {isEdit && <div className="flex items-end"><label className="flex items-center gap-2 text-[13px] font-semibold cursor-pointer pb-2.5"><input type="checkbox" checked={!!form.active} onChange={(e) => set('active', e.target.checked)} className="w-4 h-4 accent-[var(--brand)]"/> {tr("Produit actif (vendable)")}</label></div>}
@@ -383,7 +385,7 @@ function ProductFormModal({ open, onClose, product, meta, onSaved }: {
                 <div><label className="label">{tr("N\u00B0 de lot")}</label><input className="input" value={form.initial_batch.batch_number} onChange={(e) => setB('batch_number', e.target.value)} placeholder={tr("ex. L2501")}/></div>
                 <div><label className="label">{tr("Date d\u2019expiration")}</label><input type="date" className="input" value={form.initial_batch.expiry_date} onChange={(e) => setB('expiry_date', e.target.value)}/></div>
                 <div><label className="label">{tr("Date de fabrication")}</label><input type="date" className="input" value={form.initial_batch.manufacture_date} onChange={(e) => setB('manufacture_date', e.target.value)}/></div>
-                <div><label className="label">{tr("Quantit\u00E9 initiale")}</label><input type="number" min={0} className="input" value={form.initial_batch.quantity} onChange={(e) => setB('quantity', e.target.value)} placeholder="0"/></div>
+                <div><label className="label">{tr(packSize > 1 ? "Quantit\u00E9 initiale (plaquettes)" : "Quantit\u00E9 initiale")}</label><input type="number" min={0} className="input" value={form.initial_batch.quantity} onChange={(e) => setB('quantity', e.target.value)} placeholder="0"/></div>
               </div>
             </div>)}
         </div>

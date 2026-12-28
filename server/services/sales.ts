@@ -9,6 +9,8 @@ import { getSettingNumber } from './settings';
 export interface SaleItemInput {
   product_id: number;
   quantity: number;
+  /** 'unit' = unité de stock (par défaut), 'plaquette' = une plaquette, 'box' = une boîte (plaquettes_per_box plaquettes). */
+  unit?: 'unit' | 'box' | 'plaquette';
 }
 
 export interface PaymentInput {
@@ -98,19 +100,33 @@ export function createSale(
   const today = at ? at.slice(0, 10) : todayLocal();
 
   const run = db.transaction((): CreateSaleResult => {
-    // 1. Regrouper les lignes par produit
-    const grouped = new Map<number, number>();
+    // 1. Lire les lignes du panier
+    const lines: { product_id: number; quantity: number; unit: 'unit' | 'box' | 'plaquette' }[] = [];
     if (!Array.isArray(input.items) || input.items.length === 0) throw badRequest('Le panier est vide.');
     for (const raw of input.items) {
       const pid = Number(raw.product_id);
       const qty = Number(raw.quantity);
       if (!Number.isInteger(pid) || !isPosInt(qty)) throw badRequest('Chaque article doit avoir un produit valide et une quantité entière positive.');
       if (qty > 100000) throw badRequest('Quantité trop élevée.');
-      grouped.set(pid, (grouped.get(pid) ?? 0) + qty);
+      const unit = raw.unit === 'box' ? 'box' : raw.unit === 'plaquette' ? 'plaquette' : 'unit';
+      lines.push({ product_id: pid, quantity: qty, unit });
     }
 
     // 2. Charger les produits et organiser les besoins par produit
-    const productStmt = db.prepare('SELECT id, name, sale_price, price_currency, active FROM products WHERE id = ?');
+    const productStmt = db.prepare('SELECT id, name, sale_price, price_currency, active, plaquettes_per_box FROM products WHERE id = ?');
+    // Regroupement par produit en unité de stock : pour un produit vendu à la plaquette, une boîte = plaquettes_per_box plaquettes.
+    const grouped = new Map<number, number>();
+    for (const line of lines) {
+      const p = productStmt.get(line.product_id) as { id: number; name: string; plaquettes_per_box: number } | undefined;
+      if (!p) throw notFound(`Produit #${line.product_id} introuvable.`);
+      const pack = Number.isInteger(p.plaquettes_per_box) && p.plaquettes_per_box > 1 ? p.plaquettes_per_box : 1;
+      if (line.unit === 'box' && pack <= 1) {
+        throw badRequest(`« ${p.name} » n’est pas configuré pour la vente par boîte (renseignez le nombre de plaquettes par boîte).`);
+      }
+      const stockQty = line.unit === 'box' ? line.quantity * pack : line.quantity;
+      if (stockQty > 100000) throw badRequest('Quantité trop élevée.');
+      grouped.set(line.product_id, (grouped.get(line.product_id) ?? 0) + stockQty);
+    }
     const exchangeRate = getSettingNumber('exchange_rate_usd', 2800);
     if (!Number.isInteger(exchangeRate) || exchangeRate <= 0) throw conflict('Taux de change USD invalide dans les paramètres.');
     const batchStmt = db.prepare(

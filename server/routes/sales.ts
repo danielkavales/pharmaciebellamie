@@ -65,7 +65,7 @@ router.get('/', requirePermission('sales.view'), (req, res) => {
 
   const summary = db
     .prepare(
-      `SELECT COALESCE(SUM(CASE WHEN s.status <> 'cancelled' THEN s.total ELSE 0 END), 0) AS revenue,
+      `SELECT COALESCE(SUM(CASE WHEN s.status <> 'cancelled' THEN s.total - (SELECT COALESCE(SUM(r.total_amount), 0) FROM returns r WHERE r.sale_id = s.id) ELSE 0 END), 0) AS revenue,
               COUNT(CASE WHEN s.status <> 'cancelled' THEN 1 END) AS count_valid,
               COUNT(CASE WHEN s.status = 'cancelled' THEN 1 END) AS count_cancelled
        FROM sales s WHERE ${whereSql}`,

@@ -1,7 +1,7 @@
 import { PAYMENT_LABELS } from '../config';
 import { getDb } from '../db/db';
 import { addDays, diffDays, startOfMonth, todayLocal } from '../utils/time';
-import { cogsNet, grossSales, returnsTotal } from './dashboard';
+import { cogsNet, discountsTotal, grossSales, returnsTotal } from './dashboard';
 import { getSettingNumber } from './settings';
 
 export type ColFormat = 'cdf' | 'number' | 'date' | 'text';
@@ -78,15 +78,16 @@ export function buildReport(type: string, rawFrom?: string, rawTo?: string): Rep
   const base = { type, subtitle, period };
 
   const salesSummary = (): ReportSummaryItem[] => {
+    // CA brut (sous-totaux) - remises - retours = CA net (montants réellement acquis à la pharmacie).
     const gross = grossSales(from, to);
+    const disc = discountsTotal(from, to);
     const ret = returnsTotal(from, to);
-    const disc = (db.prepare("SELECT COALESCE(SUM(discount_amount),0) v FROM sales WHERE status <> 'cancelled' AND date(created_at) BETWEEN ? AND ?").get(from, to) as { v: number }).v;
     const count = (db.prepare("SELECT COUNT(*) c FROM sales WHERE status <> 'cancelled' AND date(created_at) BETWEEN ? AND ?").get(from, to) as { c: number }).c;
     return [
       { label: 'Chiffre d’affaires brut', value: gross, format: 'cdf' },
       { label: 'Remises accordées', value: disc, format: 'cdf' },
       { label: 'Retours / remboursements', value: ret, format: 'cdf' },
-      { label: 'Chiffre d’affaires net', value: gross - ret, format: 'cdf' },
+      { label: 'Chiffre d’affaires net', value: gross - disc - ret, format: 'cdf' },
       { label: 'Nombre de ventes', value: count, format: 'number' },
     ];
   };
@@ -109,13 +110,17 @@ export function buildReport(type: string, rawFrom?: string, rawTo?: string): Rep
     }
     case 'sales-by-seller': {
       const rows = db.prepare(
-        `SELECT u.full_name AS seller, COUNT(*) AS sales_count, COALESCE(SUM(s.subtotal),0) AS gross_revenue, COALESCE(SUM(s.discount_amount),0) AS discounts, COALESCE(SUM(s.total),0) AS net_revenue,
+        `SELECT u.full_name AS seller, COUNT(*) AS sales_count, COALESCE(SUM(s.subtotal),0) AS gross_revenue, COALESCE(SUM(s.discount_amount),0) AS discounts, COALESCE(SUM(s.total),0) AS net_before_returns,
+                (SELECT COALESCE(SUM(r.total_amount),0) FROM returns r JOIN sales s3 ON s3.id = r.sale_id WHERE s3.seller_id = s.seller_id AND date(r.created_at) BETWEEN ? AND ?) AS returns,
                 (SELECT COALESCE(SUM(si.quantity),0) FROM sale_items si JOIN sales s2 ON s2.id = si.sale_id WHERE s2.seller_id = s.seller_id AND s2.status <> 'cancelled' AND date(s2.created_at) BETWEEN ? AND ?) AS items_sold
-         FROM sales s JOIN users u ON u.id = s.seller_id WHERE s.status <> 'cancelled' AND date(s.created_at) BETWEEN ? AND ? GROUP BY s.seller_id ORDER BY net_revenue DESC`,
-      ).all(from, to, from, to) as Record<string, unknown>[];
-      rows.forEach((r) => { r.average_basket = Number(r.sales_count) > 0 ? Math.round(Number(r.net_revenue) / Number(r.sales_count)) : 0; });
+         FROM sales s JOIN users u ON u.id = s.seller_id WHERE s.status <> 'cancelled' AND date(s.created_at) BETWEEN ? AND ? GROUP BY s.seller_id ORDER BY gross_revenue DESC`,
+      ).all(from, to, from, to, from, to) as Record<string, unknown>[];
+      rows.forEach((r) => {
+        r.net_revenue = Number(r.net_before_returns) - Number(r.returns);
+        r.average_basket = Number(r.sales_count) > 0 ? Math.round(Number(r.net_revenue) / Number(r.sales_count)) : 0;
+      });
       const sum = salesSummary();
-      return { ...base, title: 'Ventes par vendeur', columns: [C('seller', 'Vendeur'), C('sales_count', 'Ventes', 'number'), C('items_sold', 'Articles vendus', 'number'), C('gross_revenue', 'CA brut', 'cdf'), C('discounts', 'Remises', 'cdf'), C('net_revenue', 'CA net', 'cdf'), C('average_basket', 'Panier moyen', 'cdf')], rows, summary: sum };
+      return { ...base, title: 'Ventes par vendeur', columns: [C('seller', 'Vendeur'), C('sales_count', 'Ventes', 'number'), C('items_sold', 'Articles vendus', 'number'), C('gross_revenue', 'CA brut', 'cdf'), C('discounts', 'Remises', 'cdf'), C('returns', 'Retours', 'cdf'), C('net_revenue', 'CA net', 'cdf'), C('average_basket', 'Panier moyen', 'cdf')], rows, summary: sum };
     }
     case 'sales-by-product': {
       const sold = db.prepare(
@@ -149,10 +154,28 @@ export function buildReport(type: string, rawFrom?: string, rawTo?: string): Rep
          FROM sale_items si JOIN sales s ON s.id = si.sale_id LEFT JOIN products p ON p.id = si.product_id LEFT JOIN categories c ON c.id = p.category_id
          WHERE s.status <> 'cancelled' AND date(s.created_at) BETWEEN ? AND ? GROUP BY c.id ORDER BY revenue DESC`,
       ).all(from, to) as Record<string, unknown>[];
-      rows.forEach((r) => { r.margin = Number(r.revenue) - Number(r.cogs); });
+      // Retours par catégorie : déduits du CA et du coût pour obtenir un CA net.
+      const rets = db.prepare(
+        `SELECT COALESCE(c.name,'Sans catégorie') AS category, COALESCE(SUM(ri.amount),0) AS amount, COALESCE(SUM(si.cost_unit * ri.quantity),0) AS cost
+         FROM return_items ri JOIN returns r ON r.id = ri.return_id JOIN sale_items si ON si.id = ri.sale_item_id
+         LEFT JOIN products p ON p.id = ri.product_id LEFT JOIN categories c ON c.id = p.category_id
+         WHERE date(r.created_at) BETWEEN ? AND ? GROUP BY COALESCE(c.name,'Sans catégorie')`,
+      ).all(from, to) as { category: string; amount: number; cost: number }[];
+      const rmap = new Map(rets.map((r) => [r.category, r]));
+      rows.forEach((r) => {
+        const ret = rmap.get(String(r.category));
+        r.gross_revenue = Number(r.revenue);
+        r.returns = ret?.amount ?? 0;
+        r.revenue = Number(r.revenue) - (ret?.amount ?? 0);
+        r.cogs = Number(r.cogs) - (ret?.cost ?? 0);
+        r.margin = Number(r.revenue) - Number(r.cogs);
+      });
+      rows.sort((a, b) => Number(b.revenue) - Number(a.revenue));
+      const gross = rows.reduce((s, r) => s + Number(r.gross_revenue), 0);
+      const retTotal = rows.reduce((s, r) => s + Number(r.returns), 0);
       const rev = rows.reduce((s, r) => s + Number(r.revenue), 0);
       const cogs = rows.reduce((s, r) => s + Number(r.cogs), 0);
-      return { ...base, title: 'Ventes par catégorie', columns: [C('category', 'Catégorie'), C('qty_sold', 'Quantité', 'number'), C('revenue', 'CA net', 'cdf'), C('cogs', 'Coût', 'cdf'), C('margin', 'Marge', 'cdf')], rows, summary: [{ label: 'Chiffre d’affaires net', value: rev, format: 'cdf' }, { label: 'Marge brute', value: rev - cogs, format: 'cdf' }] };
+      return { ...base, title: 'Ventes par catégorie', columns: [C('category', 'Catégorie'), C('qty_sold', 'Quantité', 'number'), C('gross_revenue', 'CA brut', 'cdf'), C('returns', 'Retours', 'cdf'), C('revenue', 'CA net', 'cdf'), C('cogs', 'Coût', 'cdf'), C('margin', 'Marge', 'cdf')], rows, summary: [{ label: 'Chiffre d’affaires brut', value: gross, format: 'cdf' }, { label: 'Retours / remboursements', value: retTotal, format: 'cdf' }, { label: 'Chiffre d’affaires net', value: rev, format: 'cdf' }, { label: 'Marge brute', value: rev - cogs, format: 'cdf' }] };
     }
     case 'sales-by-payment': {
       const raw = db.prepare(
@@ -316,15 +339,15 @@ export function buildReport(type: string, rawFrom?: string, rawTo?: string): Rep
       return { ...base, title: 'Historique des mouvements de stock', columns: [C('created_at', 'Date'), C('product', 'Produit'), C('batch_number', 'Lot'), C('type_label', 'Type'), C('quantity', 'Quantité', 'number'), C('value', 'Valeur', 'cdf'), C('user_name', 'Utilisateur'), C('reason', 'Motif / référence')], rows, summary: [{ label: 'Mouvements', value: rows.length, format: 'number' }, { label: 'Quantités entrées', value: inQty, format: 'number' }, { label: 'Quantités sorties', value: outQty, format: 'number' }, { label: 'Solde des quantités', value: inQty - outQty, format: 'number' }] };
     }
     case 'finance': {
-      const sales = db.prepare("SELECT date(created_at) d, COALESCE(SUM(total),0) rev, COALESCE(SUM(discount_amount),0) disc FROM sales WHERE status <> 'cancelled' AND date(created_at) BETWEEN ? AND ? GROUP BY date(created_at)").all(from, to) as { d: string; rev: number; disc: number }[];
+      const sales = db.prepare("SELECT date(created_at) d, COALESCE(SUM(subtotal),0) gross, COALESCE(SUM(total),0) rev, COALESCE(SUM(discount_amount),0) disc FROM sales WHERE status <> 'cancelled' AND date(created_at) BETWEEN ? AND ? GROUP BY date(created_at)").all(from, to) as { d: string; gross: number; rev: number; disc: number }[];
       const cogs = db.prepare("SELECT date(s.created_at) d, COALESCE(SUM(si.cost_unit * si.quantity),0) v FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE s.status <> 'cancelled' AND date(s.created_at) BETWEEN ? AND ? GROUP BY date(s.created_at)").all(from, to) as { d: string; v: number }[];
       const rets = db.prepare('SELECT date(created_at) d, COALESCE(SUM(total_amount),0) v FROM returns WHERE date(created_at) BETWEEN ? AND ? GROUP BY date(created_at)').all(from, to) as { d: string; v: number }[];
       const retCost = db.prepare('SELECT date(r.created_at) d, COALESCE(SUM(si.cost_unit * ri.quantity),0) v FROM return_items ri JOIN returns r ON r.id = ri.return_id JOIN sale_items si ON si.id = ri.sale_item_id WHERE date(r.created_at) BETWEEN ? AND ? GROUP BY date(r.created_at)').all(from, to) as { d: string; v: number }[];
       const exp = db.prepare('SELECT date(expense_date) d, COALESCE(SUM(amount),0) v FROM expenses WHERE date(expense_date) BETWEEN ? AND ? GROUP BY date(expense_date)').all(from, to) as { d: string; v: number }[];
       const supPay = db.prepare('SELECT date(payment_date) d, COALESCE(SUM(amount),0) v FROM supplier_payments WHERE date(payment_date) BETWEEN ? AND ? GROUP BY date(payment_date)').all(from, to) as { d: string; v: number }[];
-      const map = new Map<string, { rev: number; disc: number; cogs: number; ret: number; retCost: number; exp: number; sup: number }>();
-      const ensure = (d: string) => { if (!map.has(d)) map.set(d, { rev: 0, disc: 0, cogs: 0, ret: 0, retCost: 0, exp: 0, sup: 0 }); return map.get(d)!; };
-      sales.forEach((r) => Object.assign(ensure(r.d), { rev: r.rev, disc: r.disc }));
+      const map = new Map<string, { gross: number; rev: number; disc: number; cogs: number; ret: number; retCost: number; exp: number; sup: number }>();
+      const ensure = (d: string) => { if (!map.has(d)) map.set(d, { gross: 0, rev: 0, disc: 0, cogs: 0, ret: 0, retCost: 0, exp: 0, sup: 0 }); return map.get(d)!; };
+      sales.forEach((r) => Object.assign(ensure(r.d), { gross: r.gross, rev: r.rev, disc: r.disc }));
       cogs.forEach((r) => { ensure(r.d).cogs = r.v; });
       rets.forEach((r) => { ensure(r.d).ret = r.v; });
       retCost.forEach((r) => { ensure(r.d).retCost = r.v; });
@@ -334,16 +357,17 @@ export function buildReport(type: string, rawFrom?: string, rawTo?: string): Rep
         const revenue = v.rev - v.ret;
         const cogsNetDay = v.cogs - v.retCost;
         const grossProfit = revenue - cogsNetDay;
-        return { date: fmtDate(d), revenue, cogs: cogsNetDay, gross_profit: grossProfit, discounts: v.disc, returns: v.ret, expenses: v.exp, operating_result: grossProfit - v.exp, supplier_payments: v.sup };
+        return { date: fmtDate(d), gross_revenue: v.gross, revenue, cogs: cogsNetDay, gross_profit: grossProfit, discounts: v.disc, returns: v.ret, expenses: v.exp, operating_result: grossProfit - v.exp, supplier_payments: v.sup };
       });
-      const t = rows.reduce((a, r) => ({ rev: a.rev + r.revenue, cogs: a.cogs + r.cogs, gp: a.gp + r.gross_profit, disc: a.disc + r.discounts, ret: a.ret + r.returns, exp: a.exp + r.expenses, res: a.res + r.operating_result, sup: a.sup + r.supplier_payments }), { rev: 0, cogs: 0, gp: 0, disc: 0, ret: 0, exp: 0, res: 0, sup: 0 });
+      const t = rows.reduce((a, r) => ({ gross: a.gross + r.gross_revenue, rev: a.rev + r.revenue, cogs: a.cogs + r.cogs, gp: a.gp + r.gross_profit, disc: a.disc + r.discounts, ret: a.ret + r.returns, exp: a.exp + r.expenses, res: a.res + r.operating_result, sup: a.sup + r.supplier_payments }), { gross: 0, rev: 0, cogs: 0, gp: 0, disc: 0, ret: 0, exp: 0, res: 0, sup: 0 });
       // Sécurité : cohérence avec les fonctions centrales
       void cogsNet; void fmtDate;
       return {
         ...base, title: 'Rapport financier',
-        columns: [C('date', 'Date'), C('revenue', 'CA net', 'cdf'), C('cogs', 'Coût marchandises', 'cdf'), C('gross_profit', 'Bénéfice brut', 'cdf'), C('discounts', 'Remises', 'cdf'), C('returns', 'Retours', 'cdf'), C('expenses', 'Dépenses', 'cdf'), C('operating_result', 'Résultat opérationnel', 'cdf'), C('supplier_payments', 'Paiements fourn.', 'cdf')],
+        columns: [C('date', 'Date'), C('gross_revenue', 'CA brut', 'cdf'), C('discounts', 'Remises', 'cdf'), C('returns', 'Retours', 'cdf'), C('revenue', 'CA net', 'cdf'), C('cogs', 'Coût marchandises', 'cdf'), C('gross_profit', 'Bénéfice brut', 'cdf'), C('expenses', 'Dépenses', 'cdf'), C('operating_result', 'Résultat opérationnel', 'cdf'), C('supplier_payments', 'Paiements fourn.', 'cdf')],
         rows,
         summary: [
+          { label: 'Chiffre d’affaires brut', value: t.gross, format: 'cdf' },
           { label: 'Chiffre d’affaires net', value: t.rev, format: 'cdf' },
           { label: 'Coût des marchandises vendues', value: t.cogs, format: 'cdf' },
           { label: 'Bénéfice brut', value: t.gp, format: 'cdf' },
